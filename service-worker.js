@@ -1,6 +1,6 @@
 const DEVELOPER_MODE = true;
 
-const SW_VERSION = '0.14.12';
+const SW_VERSION = '0.14.13';
 const CACHE_NAME = `scc-cache-v${SW_VERSION}`;
 
 const PRECACHE_PAGES = [

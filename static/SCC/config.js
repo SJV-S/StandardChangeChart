@@ -3,7 +3,7 @@
 export const DEVELOPER_MODE = true;
 
 // Synced from config.py APP_VERSION by scripts/bump_version.sh (same as SW_VERSION)
-export const APP_VERSION = '0.14.12';
+export const APP_VERSION = '0.14.13';
 
 export const APP_NAME = 'Standard Change Chart';
 

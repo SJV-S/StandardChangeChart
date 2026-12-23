@@ -1,6 +1,37 @@
 # Standard Change Chart
 
-A web app for tracking anything over time on standard celeration charts. It runs in the browser, works offline and stores charts on the user's own device first. Sync and sharing are end-to-end encrypted: the server stores what it can't read. The exception is charts that a user publishes, in a public gallery or by a public link.
+A free and open-source web app for recording something you count over time and seeing how fast it is changing.
+
+**[Open the app](https://scc.pigeondev.net)**. There is nothing to install and no account to sign up for.
+
+![Computer chips: clock speed grew steadily until about 2004, then the number of cores took over](static/SCC/images/readme-computer-chips.jpg)
+
+## What is it?
+
+It is a standard celeration chart. Equal distances up the chart are equal multiplications: from 1 to 10 is as far as from 10 to 100. Something that grows at a steady rate, such as doubling every week, is a straight line, and the steepness of the line is the speed of the change. Things of very different sizes fit on the same chart.
+
+The chart comes from Precision Teaching, where it is used to follow learning. Carl Binder gives a good [introduction on YouTube](https://www.youtube.com/watch?v=PjwWZP726Ko). It works just as well for habits, health, work or public statistics.
+
+![Cod caught off Newfoundland, with the fishing ban and other events marked](static/SCC/images/readme-cod-catch.jpg)
+
+## Features
+
+- Daily, weekly, monthly and yearly charts, with plain counts or counts per minute
+- Type data straight in, or import it from CSV, Excel or ODS
+- Mark events, set goals, and draw trend lines that show the rate of change and the variation
+- Choose what is shown, and style each series
+- Screenshots as PNG or SVG, in colour or black and white; data as CSV
+- Share a chart with people or teams, to view or to edit, with chat; or publish it by a public link or in a gallery
+- Enter data from your phone
+- Works offline
+
+## Your data
+
+Charts are stored in your own browser. Nothing is sent to the server until you turn on **Use our server**, which syncing and sharing need. Synced and shared charts are encrypted from end to end: the server stores what it can't read. The exception is charts that you publish, in a public gallery or by a public link.
+
+Nobody can recover a lost account, so save a backup now and then: **App Settings → Save backup**.
+
+## AI agents
 
 AI agents can work with charts through `Agents/hermes/scc/`.
 
@@ -42,9 +73,17 @@ They go in `.env` in the app's folder on the server. The first start creates the
 
 Lists are comma-separated. Limits and quotas are in `config.py`.
 
-## Contributing
+## Helping out
 
-See `CONTRIBUTING.md`. Report security problems as described in `SECURITY.md`.
+- Say what you like, what is missing and what is broken: open an issue here, or use **Leave Feedback** in the app.
+- Tell others who might find it useful.
+- If you use it in your work, please link to https://github.com/SJV-S/StandardChangeChart.
+- To change the code, see `CONTRIBUTING.md`.
+- Report security problems as described in `SECURITY.md`.
+
+## About me
+
+I'm Johan Viklund: [LinkedIn](https://www.linkedin.com/in/jsv01/), [YouTube](https://www.youtube.com/@sudorandom7619).
 
 ## Forks
 

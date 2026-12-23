@@ -368,7 +368,7 @@ Below the top bar:
 - **Sort by** — **Date changed** or **Name**. Clicking the **Name** or **Date changed** column header does the same; clicking it again turns the order around.
 - **List view** and **Thumbnail view** — two icon buttons beside **Sort by**. Thumbnails show a small picture of each chart.
 
-**Working on several charts at once:** tick them. The tick box in the list's header (hover label **Select all**, list view only) ticks every chart under the open label or search, on all pages. While charts are ticked, a selection bar takes the place of the search and sort row: **N selected**, then **Select all N** (the same as the box in the header), **Clear selection**, which unticks them all and brings the row back, **Share** (§9.6, also for **Publish to gallery**, §9.8), **Labels**, **Move to account** *(Advanced, §9.2)* and **Delete charts** (red). Going to another page or label unticks them too.
+**Working on several charts at once:** tick them. The tick box in the list's header (hover label **Select all**, list view only) ticks every chart under the open label or search, on all pages. While charts are ticked, a selection bar takes the place of the search and sort row: **N selected**, then **Select all N** (the same as the box in the header), **Clear selection**, which unticks them all and brings the row back, **Share** (§9.6; its **Public** tab has **Publish to gallery**, §9.8), **Labels**, **Move to account** *(Advanced, §9.2)* and **Delete charts** (red). Going to another page or label unticks them too.
 
 Each chart is one row:
 
@@ -832,7 +832,7 @@ Four rows, each an icon and its name:
 
 **Export file** — the whole chart as a file, so someone else can load it as their own separate, editable copy. This is a *copy*, not a shared chart: their edits never come back to you. Named like a Screenshot, e.g. **Daily_steps_2026-12-16.json**.
 
-**Share** — opens **Share chart**. Tick people from your contacts or teams, choose **View-only** (already chosen) or **Edit-permission**, and click **Share** (greyed out until someone is ticked). They get an invite in their chart list. Or click **Copy link**: whoever opens it asks to join, and you let them in. **Public link** makes a link that shows anyone an image of the chart, and **Publish to gallery** puts the chart on a public page (both §9.8). Only the chart's owner sees this row. While **Use our server** is off, a private chart can't be shared, only published; **Share** and **Copy link** say so. More about sharing in §9.6.
+**Share** — opens **Share chart**, which has two tabs. **Private** (open at first) is for people you choose: pick **View-only** (already chosen) or **Edit-permission**, which counts for everything on this tab, tick people from your contacts or teams, and click **Share** (greyed out until someone is ticked). They get an invite in their chart list. For someone who isn't in your contacts, click **Copy invite link**: whoever opens it asks to join, and you let them in. With no contacts yet, only the invite link is there. **Public** is for anyone: **Create public link** makes a link that shows an image of the chart, and **Publish to gallery** puts the chart on a public page (both §9.8). Only the chart's owner sees this row. While **Use our server** is off, a private chart can't be shared or made public; the buttons ask to turn it on. More about sharing in §9.6.
 
 **Above the rows, when someone opened your link,** it says who wants to view or edit the chart, whether they are in your contacts (**Not in your contacts**), and whether they were on it before (**Was here before**): click **Refuse** or **Approve**. With several, one button (**2 want to join**) opens the list. An orange dot on the **Share Chart** tab shows that someone is waiting.
 
@@ -1251,7 +1251,7 @@ If some charts in the backup can't be read, the others are restored, and a messa
 
 **Two ways to share:**
 - **With people or a team from your contacts:** they get an invite in their chart list and have the chart once they accept. Anyone can invite anyone and call themselves anything, so an invite from someone who isn't in your contacts says **Not in your contacts**. Ask that person before you accept. Several charts can be shared at once from the chart list: tick them, then **Share**.
-- **By link** (**Share Chart → Share → Copy link**): whoever opens it gives a name and clicks **Ask to join**. You see the request in the chart's **Share Chart** tab, and they have the chart once you **Approve** it. Until then their chart list says **Waiting for approval**. One link serves any number of people, lasts **14 days** and can be deleted earlier. Links made before the December 2026 update no longer work.
+- **By link** (**Share Chart → Share → Private → Copy invite link**): whoever opens it gives a name and clicks **Ask to join**. You see the request in the chart's **Share Chart** tab, and they have the chart once you **Approve** it. Until then their chart list says **Waiting for approval**. One link serves any number of people, lasts **14 days** and can be deleted earlier. Links made before the December 2026 update no longer work.
 
 Only the chart's owner can share it, and **Use our server** has to be on; the app offers to turn it on. Clicks in §6.7.
 
@@ -1314,7 +1314,7 @@ The person setting up the agent does not need to read either agent page; they ar
 
 A gallery puts some of your charts on a public page. Anyone with its link can flip through them and copy one into their own charts. It is the way to show charts to people who don't use the app, such as on a website or in a talk.
 
-**Publishing:** tick the charts in the chart list and click **Share**, or open one chart and click **Share Chart → Share**. Then click **Publish to gallery**, choose **New gallery** and give it a name, or pick a gallery you already have, then **Publish**. The window then shows the link with **Copy link**. Adding charts to a gallery you have keeps its link. Only charts you own can be published; others you tick are left out.
+**Publishing:** tick the charts in the chart list and click **Share**, or open one chart and click **Share Chart → Share**. Then open the **Public** tab, click **Publish to gallery**, choose **New gallery** and give it a name, or pick a gallery you already have, then **Publish**. The window then shows the link with **Copy link**. Adding charts to a gallery you have keeps its link. Only charts you own can be published; others you tick are left out.
 
 **What becomes public:** the charts with all their data, credit lines, event and goal labels, trend lines, and their labels. Notes (the chart's, and those on a series under **Modify Counts**) stay private, and so does who the chart is shared with. The gallery's name is only for you. Unlike everything else in the app, a published chart is kept readable on the server, not encrypted.
 
@@ -1326,11 +1326,11 @@ A gallery puts some of your charts on a public page. Anyone with its link can fl
 
 Galleries need a connection, to publish and to view.
 
-**Public link: one chart, as an image.** The simplest way to show a chart to anyone, also on a phone. Open the chart and click **Share Chart → Share → Public link**, or tick just that chart in the chart list and click **Share**. Then click **Create link** and **Copy link**. The link opens the whole chart as an SVG image and nothing else: no app, no buttons, and nothing to copy into one's own charts. Posted on social media or in a chat, it has a preview card with a picture of the chart, where the site shows such cards. The card says **Standard Change Chart**, not the chart's name. A site may keep showing the picture from when the link was first posted. For an image address to use on a website, put `.svg` or `.png` after the link. Only the chart's owner can make one, and a chart has one link.
+**Public link: one chart, as an image.** The simplest way to show a chart to anyone, also on a phone. Open the chart and click **Share Chart → Share**, or tick just that chart in the chart list and click **Share**. On the **Public** tab, under **Image**, click **Create public link**, which makes the image public at once, and then **Copy public link**. **View** opens it. The link opens the whole chart as an SVG image and nothing else: no app, no buttons, and nothing to copy into one's own charts. Posted on social media or in a chat, it has a preview card with a picture of the chart, where the site shows such cards. The card says **Standard Change Chart**, not the chart's name. A site may keep showing the picture from when the link was first posted. For an image address to use on a website, put `.svg` or `.png` after the link. Only the chart's owner can make one, and a chart has one link.
 
 - **What becomes public:** what the image shows, that is the chart with its credit lines, labels and lines. The image is kept readable on the server, not encrypted.
-- **It stays up to date:** about half a minute after you change the chart, the image changes too. Changes from another device or person follow the next time you open the chart list on a device that keeps the image current: the one that made the link, and any on which you clicked **Copy link** in that window since.
-- **Ending it:** open **Public link** again and click **Delete link**, which asks once. The link stops working, and a new one gets another address. Deleting the chart, or moving it to another account, ends its link too. There is no expiry.
+- **It stays up to date:** about half a minute after you change the chart, the image changes too. Changes from another device or person follow the next time you open the chart list on a device that keeps the image current: the one that made the link, and any on which you clicked **Copy public link** since.
+- **Ending it:** open the **Public** tab again and click **Delete**, then **Delete link**. The link stops working, and a new one gets another address. Deleting the chart, or moving it to another account, ends its link too. There is no expiry.
 
 ---
 

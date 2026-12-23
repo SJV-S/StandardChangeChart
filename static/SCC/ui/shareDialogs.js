@@ -1,8 +1,8 @@
 import { copyText, createToast } from './toaster.js';
 import { openPublishDialog } from './galleryDialogs.js';
-import { openPublicLinkDialog } from './publicLinkDialog.js';
+import { publicImagePart } from './publicLinkDialog.js';
 import {
-    showDialog, list, row, pickRow, segments, button, roleSelect, nameCell, avatar, teamIcon, pickedValues,
+    showDialog, list, row, pickRow, segments, button, roleSelect, nameCell, avatar, icon, teamIcon, partText, pickedValues,
     whileBusy, charts, people, ROLE_NAMES
 } from './dialog.js';
 import { attempt } from './sharingErrors.js';
@@ -13,6 +13,13 @@ import { accessTo, approveRequests, changeRole, chartLink, refuseRequest, shareC
 import { listTeams, teamLink } from '../../Server/teams.js';
 import { contactsOf, shortKey, shownName } from '../../Server/contacts.js';
 import { chartHolder, teamHolder } from '../../Server/groupStore.js';
+
+const TABS = [['private', 'Private', 'lock'], ['public', 'Public', 'globe']];
+
+/** @param {string} chosen @returns {string} */
+const shareTabs = chosen => `<div class="flex shrink-0 -mx-6 px-6 border-b border-gray-200" role="tablist">${TABS.map(([value, label, image]) => `
+    <button type="button" role="tab" class="flex-1 flex items-center justify-center gap-2 min-h-11 -mb-px border-b-2 border-transparent text-sm text-gray-500 hover:text-gray-700 aria-selected:border-brand aria-selected:text-brand-hover aria-selected:font-semibold"
+        data-act="tab" data-value="${value}" aria-selected="${value === chosen}">${icon(image)}${label}</button>`).join('')}</div>`;
 
 /**
  * @param {{id: string, name: string}[]} targets
@@ -25,48 +32,75 @@ export async function openShareDialog(targets, identity) {
     const has = id => access?.members.some(m => m.npub === id) || access?.teams.some(t => t.id === id);
     const teams = (await listTeams(identity, contacts)).filter(team => !has(team.id));
     const free = [...contacts.values()].filter(contact => !has(contact.npub));
+    const someone = teams.length + free.length > 0;
+    const these = only ? 'this chart' : 'these charts';
+    let tab = 'private';
     let role = 'view';
     let chosen = [];
-    const allowShare = () => { document.querySelector('[data-dialog] [data-act=share]').disabled = !pickedValues().length; };
 
+    const lead = text => `<p class="mt-5 mb-5 text-sm text-gray-700">${text}</p>`;
+
+    const peopleToPick = () => {
+        if (!someone) {
+            const known = contacts.size || access?.teams.length;
+            if (only && !known) return '';
+            return `<p class="mt-4 text-sm text-gray-500">${known ? 'Everyone in your contacts is already on this chart.' : 'No contacts yet. Add people under Contacts first.'}</p>`;
+        }
+        const checked = value => chosen.includes(value);
+        return `<div class="mt-3" data-change="pick">${list([
+            ...teams.map(team => pickRow(`team:${team.id}`, team.name, teamIcon, { note: people(team.members.filter(m => m.accepted).length), checked: checked(`team:${team.id}`) })),
+            ...free.map(contact => pickRow(contact.npub, shownName(contact), avatar(contact.npub), { checked: checked(contact.npub) })),
+        ], '', 'max-h-52')}</div>${button('Share', 'share', { kind: 'primary', extra: 'w-full mt-3', disabled: !chosen.length })}`;
+    };
+
+    const privatePart = () => lead(`Only people you choose can open ${these}.`)
+        + (only || someone ? segments('role', Object.entries(ROLE_NAMES), role) : '')
+        + peopleToPick()
+        + (only ? `<div class="mt-5 pt-4 border-t border-gray-200">${partText('Invite link', 'Send it to someone who isn\'t in your contacts. They ask to join, and you approve them.')}
+            ${button('Copy invite link', 'copyLink', { kind: someone ? 'secondary' : 'primary', extra: 'w-full' })}</div>` : '');
+
+    const publicPart = () => lead(`Anyone with the link can see ${these}, without an account.`)
+        + (image ? `<div class="mb-4 pb-4 border-b border-gray-200">${image.draw()}</div>` : '')
+        + partText('Gallery', 'A web page with one or more of your charts. Visitors can copy them.')
+        + button('Publish to gallery', 'publish', { extra: 'w-full' });
+
+    const image = only && publicImagePart(only.id, identity, () => dialog.redraw());
     const dialog = showDialog({
         draw: () => ({
             title: only ? 'Share chart' : `Share ${charts(targets.length)}`,
-            body: `<div class="contents" data-change="pick">${list([
-                ...teams.map(team => pickRow(`team:${team.id}`, team.name, teamIcon, people(team.members.filter(m => m.accepted).length))),
-                ...free.map(contact => pickRow(contact.npub, shownName(contact), avatar(contact.npub))),
-            ], contacts.size || teams.length ? 'Everyone in your contacts is already on this chart.' : 'No contacts yet. Copy a link to share with someone.')}</div>`
-                + segments('role', Object.entries(ROLE_NAMES), role, 'mt-4'),
-            foot: (only ? button('Copy link', 'copyLink', { extra: 'modal-footer-start' }) : '') + button('Share', 'share', { kind: 'primary' })
-                + `<div class="w-full mt-3 pt-3 border-t border-gray-200 flex gap-2">${only ? button('Public link', 'publicLink', { extra: 'flex-1' }) : ''}${button('Publish to gallery', 'publish', { extra: 'flex-1' })}</div>`,
+            body: `${shareTabs(tab)}<div class="min-h-80" role="tabpanel">${tab === 'private' ? privatePart() : publicPart()}</div>`,
         }),
         on: {
+            ...image?.on,
+            tab(value) {
+                tab = value;
+                dialog.redraw();
+                if (tab === 'public') image?.load();
+            },
             role(value) {
-                chosen = pickedValues();
                 role = value;
                 dialog.redraw();
-                tick(chosen);
-                allowShare();
             },
-            pick: allowShare,
+            pick() {
+                chosen = pickedValues();
+                document.querySelector('[data-dialog] [data-act=share]').disabled = !chosen.length;
+            },
             publish: (_, element) => whileBusy(element, async () => {
                 dialog.close();
                 await openPublishDialog(targets, identity);
             }),
-            publicLink: (_, element) => whileBusy(element, () => openPublicLinkDialog(only.id, identity, element, () => dialog.close())),
             copyLink(_, element) {
                 whileBusy(element, () => attempt(async () => {
                     const { url } = await chartLink(only.id, role, identity);
                     dialog.close();
-                    await copyText(url, `${ROLE_NAMES[role]} link copied. You approve who joins.`);
+                    await copyText(url, `${ROLE_NAMES[role]} invite link copied. You approve who joins.`);
                     changed(only.id);
                 }, { anchor: element, chartId: only.id }));
             },
             share(_, element) {
-                const picked = pickedValues();
-                if (!picked.length) return;
+                if (!chosen.length) return;
                 const who = {
-                    people: picked.filter(value => !value.startsWith('team:')), teams: picked.filter(value => value.startsWith('team:')).map(value => value.slice(5)), role,
+                    people: chosen.filter(value => !value.startsWith('team:')), teams: chosen.filter(value => value.startsWith('team:')).map(value => value.slice(5)), role,
                 };
                 whileBusy(element, () => attempt(async () => {
                     const already = await shareCharts(targets.map(t => t.id), who, identity);
@@ -77,12 +111,6 @@ export async function openShareDialog(targets, identity) {
             },
         },
     });
-    allowShare();
-}
-
-/** @param {string[]} values */
-function tick(values) {
-    for (const input of document.querySelectorAll('[data-dialog] [name=pick]')) input.checked = values.includes(input.value);
 }
 
 /** @param {string} chartId */

@@ -514,7 +514,7 @@ def build_protocol_info(protocol_version, accepted_protocol_versions):
                 'publicLinks': {
                     'what': 'A public link {server}/p/{id} shows one chart to anyone, on a page with a preview picture for social media. The app draws the image, and draws it again after '
                             'changes, yours too, once the device that made the link has them. scc.py can\'t draw one: the user makes the link in the app, '
-                            'with Share > Public link. Images are not encrypted and count towards the storage limit.',
+                            'with Share > Public > Create public link. Images are not encrypted and count towards the storage limit.',
                     'mine': {'method': 'GET', 'path': '/api/public-links', 'signed': True,
                              'returns': '{links: [{id, chart, changed}]}; changed is the Unix ms of the newest change the image shows'},
                     'put': {'method': 'POST', 'path': '/api/public-links', 'signed': True,

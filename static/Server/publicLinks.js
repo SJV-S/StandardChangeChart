@@ -30,6 +30,12 @@ export const publicLinkUrl = id => serverUrl(`/p/${id}`);
 /** @param {object} identity @returns {Promise<boolean>} */
 export const hasPublicLinks = async identity => Object.values(await linksOf(identity)).some(link => !link.gone);
 
+/** @param {object} identity @param {string} chartId @returns {Promise<{id: string, kept: boolean}|null>} the link as this device last knew it */
+export async function knownPublicLink(identity, chartId) {
+    const known = (await linksOf(identity))[chartId];
+    return known && !known.gone ? { id: known.id, kept: false } : null;
+}
+
 /** @param {object} identity @param {string} chartId @returns {Promise<{id: string, kept: boolean}|null>} `kept` when this device keeps its image current */
 export async function findPublicLink(identity, chartId) {
     const { links } = await call(LINKS_URL, identity, { method: 'GET' });

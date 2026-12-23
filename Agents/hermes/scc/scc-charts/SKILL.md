@@ -1,7 +1,7 @@
 ---
 name: scc-charts
 description: Read, create, edit and share charts on a hosted Standard Change Chart (SCC) server as the user's sub-identity, accept charts others share with it, and keep charts updated on a schedule.
-version: 2.6.3
+version: 2.6.4
 author: TC2
 license: AGPL-3.0-or-later
 platforms: [linux, macos]

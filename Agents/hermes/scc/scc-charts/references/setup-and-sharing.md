@@ -81,11 +81,11 @@ A gallery shows charts to **anyone** with its link, who can copy them into their
 - **Only charts published with `publish` on this machine are kept current**, whatever the server lists. For a chart published in the app, on another machine or before version 2.6.0 of this skill, `update-galleries` says that it wasn't sent. Ask the user, then `publish` it once more to the same gallery; the link stays the same.
 - `python3 $SCC gallery-remove "<gallery>" "<name>"` takes a chart out. A gallery keeps at least one chart.
 - `python3 $SCC unpublish "<gallery>" --confirm "<exact gallery name>"` ends it: the link stops working. Repeat the name to the user and get a yes first. Copies people already saved stay theirs.
-- In the app the user publishes with **Share** > **Publish to gallery**, on a chart's **Share Chart** tab or after ticking charts in the chart list, and manages galleries under **App Settings** > **Published galleries**.
+- In the app the user publishes with **Share** > **Public** > **Publish to gallery**, on a chart's **Share Chart** tab or after ticking charts in the chart list, and manages galleries under **App Settings** > **Published galleries**.
 
 ### Public link to one chart
 
-A public link shows **anyone** an image of one chart, at `<server>/p/<id>`. You can't make one, since the app draws the image. Point the user to **Share** > **Public link** on the chart's **Share Chart** tab. After you change such a chart, the image follows once the app is open on the device that made the link. Deleting the chart ends its link.
+A public link shows **anyone** an image of one chart, at `<server>/p/<id>`. You can't make one, since the app draws the image. Point the user to **Share** > **Public** > **Create public link** on the chart's **Share Chart** tab. After you change such a chart, the image follows once the app is open on the device that made the link. Deleting the chart ends its link.
 
 ## Leaving and deleting
 

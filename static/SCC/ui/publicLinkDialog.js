@@ -1,10 +1,12 @@
 import { copyText } from './toaster.js';
-import { button, showDialog, whileBusy } from './dialog.js';
+import { button, partText, whileBusy } from './dialog.js';
 import { attempt } from './galleryDialogs.js';
 import { renderChartSvg } from '../engine/snapshot.js';
 import { eventBus, EVENTS } from '../eventBus.js';
 import { chartFromRecord } from '../storage/chartStorage.js';
-import { deletePublicLink, findPublicLink, publicLinkUrl, putPublicLink, sendChangedImages } from '../../Server/publicLinks.js';
+import { deletePublicLink, findPublicLink, knownPublicLink, publicLinkUrl, putPublicLink, sendChangedImages } from '../../Server/publicLinks.js';
+import { isSyncEnabled } from '../../Server/init.js';
+import { isOnline } from '../../Server/onlineStatus.js';
 
 const SEND_DELAY_MS = 30 * 1000;
 /** As the server wants it: the shape of preview cards. */
@@ -35,59 +37,70 @@ async function drawImage(copy) {
 }
 
 /**
+ * The part of the Share window about the chart's public link.
  * @param {string} chartId a chart the identity owns
  * @param {object} identity
- * @param {HTMLElement} anchor
- * @param {() => void} onOpen
+ * @param {() => void} redraw
+ * @returns {{load: () => Promise<void>, draw: () => string, on: Record<string, Function>}}
  */
-export async function openPublicLinkDialog(chartId, identity, anchor, onOpen) {
+export function publicImagePart(chartId, identity, redraw) {
     let link = null;
     let asking = false;
-    if (!await attempt(async () => { link = await findPublicLink(identity, chartId); }, anchor, 'publicLink')) return;
-    onOpen();
+    let changes = 0;
     const change = (element, action) => whileBusy(element, () => attempt(async () => {
+        changes++;
         await action();
-        dialog.redraw();
+        redraw();
     }, element, 'publicLink'));
 
-    const dialog = showDialog({
-        draw: () => asking ? {
-            title: 'Delete public link?',
-            body: '<p class="text-sm text-gray-700">The link will stop working.</p>',
-            foot: button('Cancel', 'keep') + button('Delete link', 'remove', { kind: 'danger' }),
-        } : link ? {
-            title: 'Public link',
-            body: '<p class="text-sm text-gray-700">Anyone with the link can see an image of this chart. When you change the chart, the image changes too.</p>',
-            foot: `<button type="button" class="btn btn-quiet text-red-600 hover:bg-red-50 modal-footer-start" data-act="ask">Delete link</button>`
-                + button('View', 'view') + button('Copy link', 'copy', { kind: 'primary' }),
-        } : {
-            title: 'Public link',
-            body: '<p class="text-sm text-gray-700">The chart will become public if you proceed. Anyone with the link will be able to see an image of it, also after you change it.</p>',
-            foot: button('Cancel', 'close') + button('Create link', 'create', { kind: 'primary' }),
+    const buttons = () => {
+        if (!link) return button('Create public link', 'createPublic', { extra: 'w-full' });
+        if (asking) {
+            return `<div class="flex items-center gap-2"><p class="flex-1 text-sm text-gray-700">The link will stop working.</p>
+                ${button('Cancel', 'keepPublic')}${button('Delete link', 'deletePublic', { kind: 'danger' })}</div>`;
+        }
+        return `<div class="flex gap-2">${button('Copy public link', 'copyPublic', { kind: 'primary', extra: 'flex-1 px-3' })}${button('View', 'viewPublic', { extra: 'px-4' })}
+            <button type="button" class="btn btn-quiet px-3 text-red-600 hover:bg-red-50" data-act="askPublic">Delete</button></div>`;
+    };
+
+    return {
+        async load() {
+            const before = changes;
+            try {
+                link ??= await knownPublicLink(identity, chartId);
+                redraw();
+                if (!isSyncEnabled() || !isOnline()) return;
+                const found = await findPublicLink(identity, chartId);
+                if (before !== changes) return;
+                link = found;
+                redraw();
+            } catch (err) {
+                console.warn('[Public links] Not looked up:', err);
+            }
         },
+        draw: () => partText('Image', 'A picture of this chart. It updates when you change the chart.') + buttons(),
         on: {
-            close: () => dialog.close(),
-            create: (_, element) => change(element, async () => { link = await putPublicLink(identity, chartId, drawImage); }),
-            remove: (_, element) => change(element, async () => {
+            createPublic: (_, element) => change(element, async () => { link = await putPublicLink(identity, chartId, drawImage); }),
+            deletePublic: (_, element) => change(element, async () => {
                 await deletePublicLink(identity, chartId);
                 link = null;
                 asking = false;
             }),
-            ask() {
+            askPublic() {
                 asking = true;
-                dialog.redraw();
+                redraw();
             },
-            keep() {
+            keepPublic() {
                 asking = false;
-                dialog.redraw();
+                redraw();
             },
-            view: () => window.open(publicLinkUrl(link.id), '_blank', 'noopener'),
-            copy: (_, element) => change(element, async () => {
+            viewPublic: () => window.open(publicLinkUrl(link.id), '_blank', 'noopener'),
+            copyPublic: (_, element) => change(element, async () => {
                 if (!link.kept) link = await putPublicLink(identity, chartId, drawImage);
-                await copyText(publicLinkUrl(link.id), 'Link copied.');
+                await copyText(publicLinkUrl(link.id), 'Public link copied. Anyone can open it.');
             }),
         },
-    });
+    };
 }
 
 /** @param {object} identity @returns {Promise<void>} */

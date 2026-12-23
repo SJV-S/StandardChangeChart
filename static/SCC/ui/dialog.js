@@ -31,6 +31,8 @@ const ICON_PATHS = {
     qr: 'M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z',
     trash: 'M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16',
     file: 'M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z',
+    lock: 'M8 11V7a4 4 0 018 0v4M7 11h10a2 2 0 012 2v6a2 2 0 01-2 2H7a2 2 0 01-2-2v-6a2 2 0 012-2z',
+    globe: 'M21 12a9 9 0 11-18 0 9 9 0 0118 0zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
     phone: 'M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z',
 };
 
@@ -45,12 +47,15 @@ export const avatar = key => `<canvas data-avatar="${escapeHtml(key)}" class="w-
 /**
  * @param {string} label
  * @param {string} act
- * @param {{kind?: string, value?: string, extra?: string}} [options]
+ * @param {{kind?: string, value?: string, extra?: string, disabled?: boolean}} [options]
  * @returns {string}
  */
-export function button(label, act, { kind = 'secondary', value = '', extra = '' } = {}) {
-    return `<button type="button" class="btn btn-${kind} ${extra}" data-act="${act}" data-value="${escapeHtml(value)}">${escapeHtml(label)}</button>`;
+export function button(label, act, { kind = 'secondary', value = '', extra = '', disabled = false } = {}) {
+    return `<button type="button" class="btn btn-${kind} ${extra}" data-act="${act}" data-value="${escapeHtml(value)}" ${disabled ? 'disabled' : ''}>${escapeHtml(label)}</button>`;
 }
+
+/** @param {string} title @param {string} text @returns {string} the heading of one part of a dialog */
+export const partText = (title, text) => `<h4 class="text-sm font-semibold text-gray-700">${escapeHtml(title)}</h4><p class="mt-0.5 mb-3 text-sm text-gray-500">${escapeHtml(text)}</p>`;
 
 /** @param {string} html @returns {string} */
 export const quiet = html => `<span class="text-gray-500 whitespace-nowrap">${html}</span>`;
@@ -71,17 +76,17 @@ export function row(name, inner, { act, value = '' } = {}) {
         : `<div class="flex items-center gap-3 min-h-10 px-2 text-sm text-gray-700" ${shared}>${inner}</div>`;
 }
 
-/** @param {string} value @param {string} name @param {string} image @param {string} [note] @returns {string} a row to tick */
-export function pickRow(value, name, image, note = '') {
+/** @param {string} value @param {string} name @param {string} image @param {{note?: string, checked?: boolean}} [options] @returns {string} a row to tick */
+export function pickRow(value, name, image, { note = '', checked = false } = {}) {
     return `<label class="flex items-center gap-3 min-h-10 px-2 rounded-md cursor-pointer text-sm text-gray-700 hover:bg-gray-100" data-name="${escapeHtml(name.toLowerCase())}">
-        <input type="checkbox" name="pick" value="${escapeHtml(value)}" class="accent-brand w-4 h-4 shrink-0">${image}${nameCell(name)}${note ? quiet(escapeHtml(note)) : ''}</label>`;
+        <input type="checkbox" name="pick" value="${escapeHtml(value)}" class="accent-brand w-4 h-4 shrink-0" ${checked ? 'checked' : ''}>${image}${nameCell(name)}${note ? quiet(escapeHtml(note)) : ''}</label>`;
 }
 
-/** @param {string[]} rows @param {string} empty shown when there are none @returns {string} with a search box once there are many */
-export function list(rows, empty = '') {
-    if (!rows.length) return `<div class="h-72 px-2 text-sm text-gray-500">${escapeHtml(empty)}</div>`;
+/** @param {string[]} rows @param {string} [empty] shown when there are none @param {string} [height] @returns {string} with a search box once there are many */
+export function list(rows, empty = '', height = 'h-72') {
+    if (!rows.length) return `<div class="${height} px-2 text-sm text-gray-500">${escapeHtml(empty)}</div>`;
     const search = rows.length >= SEARCH_FROM ? '<input type="search" class="field w-full mb-2 shrink-0" placeholder="Search" aria-label="Search" data-search autocomplete="off">' : '';
-    return `${search}<div class="h-72 overflow-y-auto -mx-2 px-2" data-scroll>${rows.join('')}</div>`;
+    return `${search}<div class="${height} overflow-y-auto -mx-2 px-2" data-scroll>${rows.join('')}</div>`;
 }
 
 /** @param {string} act @param {[string, string][]} options @param {string} chosen @param {string} [extra] @returns {string} */

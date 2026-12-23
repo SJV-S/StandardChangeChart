@@ -1,7 +1,7 @@
 import os
 
 DEVELOPER_MODE = True
-APP_VERSION = '0.14.12'
+APP_VERSION = '0.14.13'
 APP_NAME = 'Standard Change Chart'
 SOURCE_URL = 'https://github.com/SJV-S/StandardChangeChart'  # the AGPL asks a changed version to link to its own source
 
