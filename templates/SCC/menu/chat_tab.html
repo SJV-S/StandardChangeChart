@@ -1,0 +1,8 @@
+<div class="chart-menu-tab-inner flex flex-col gap-3 min-h-0">
+    <div id="chat-list" class="flex-1 min-h-0 overflow-y-auto -mx-3 -mt-3 px-3 pt-3" tabindex="0" role="region" aria-label="Chat"></div>
+    <form id="chat-form" class="shrink-0 space-y-2">
+        <textarea id="chat-text" class="field block w-full h-[5.5rem] min-h-10 max-h-[30vh] resize-y" placeholder="Write to everyone who can edit this chart" aria-label="Message"></textarea>
+        <div class="text-xs text-gray-500 text-right empty:hidden" role="status" data-left></div>
+        <button type="submit" class="btn btn-primary w-full" disabled>Send</button>
+    </form>
+</div>

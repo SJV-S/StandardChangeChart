@@ -1,0 +1,252 @@
+#custom-legend {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid #ccc;
+    background: rgba(255, 255, 255, 0.9);
+    border-radius: 4px;
+    min-width: calc(120px * var(--legend-height-scale, 1));
+    /* Uncapped, a long series name outgrows the plot and the drag clamp in ui/customLegend.js collapses the legend. */
+    max-width: calc(260px * var(--legend-height-scale, 1));
+    box-sizing: border-box;
+    z-index: 1000;
+    pointer-events: all;
+}
+
+.legend-item {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 8px;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 3px;
+    transition: background-color 0.2s;
+}
+
+.legend-item:hover {
+    background-color: rgba(0, 0, 0, 0.05);
+}
+
+.legend-item-hidden {
+    opacity: 0.5;
+}
+
+.legend-marker {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.legend-marker svg {
+    width: calc(40px * var(--legend-height-scale, 1));
+    height: calc(20px * var(--legend-height-scale, 1));
+}
+
+.legend-label {
+    font-size: 14px;
+    font-family: Arial, sans-serif;
+    user-select: none;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.legend-note-icon {
+    display: inline-flex;
+}
+
+.view-only .legend-note-icon,
+.view-only .silo-label-grip {
+    display: none !important;
+}
+
+.view-only .silo-label {
+    pointer-events: none;
+}
+
+.legend-note-icon svg {
+    width: calc(0.85rem * var(--legend-height-scale, 1));
+    height: calc(0.85rem * var(--legend-height-scale, 1));
+}
+
+.legend-drag-section {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding-top: calc(4px * var(--legend-height-scale, 1));
+}
+
+#custom-legend:hover .legend-drag-section,
+#custom-legend.dragging .legend-drag-section {
+    display: flex;
+}
+
+.legend-resize-grip {
+    display: none;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 8px;
+    cursor: ew-resize;
+    touch-action: none;
+}
+
+.legend-resize-grip[data-side="left"] { left: -4px; }
+.legend-resize-grip[data-side="right"] { right: -4px; }
+
+.legend-resize-grip::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 3px;
+    width: 2px;
+    height: 24px;
+    transform: translateY(-50%);
+    border-radius: 1px;
+    background: #bbb;
+}
+
+.legend-resize-grip:hover::after,
+#custom-legend.resizing .legend-resize-grip::after {
+    background: #777;
+}
+
+#custom-legend:hover .legend-resize-grip,
+#custom-legend.resizing .legend-resize-grip {
+    display: block;
+}
+
+.legend-drag-handle {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: grab;
+    width: 100%;
+    padding: calc(6px * var(--legend-height-scale, 1)) calc(4px * var(--legend-height-scale, 1));
+    border-radius: 4px;
+    color: #bbb;
+    font-size: calc(11px * var(--legend-height-scale, 1));
+    font-family: Arial, sans-serif;
+    white-space: nowrap;
+    user-select: none;
+}
+
+.legend-drag-handle:hover {
+    color: #777;
+    background: rgba(0, 0, 0, 0.05);
+}
+
+.legend-drag-icon {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 4px;
+    opacity: 0.5;
+}
+
+.legend-drag-icon svg {
+    width: calc(0.85rem * var(--legend-height-scale, 1));
+    height: calc(0.85rem * var(--legend-height-scale, 1));
+}
+
+.silo-label {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px;
+    font-family: Arial, sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    color: #05c3de;
+    background: rgba(0, 0, 0, 0);
+    /* pre-line would collapse repeated line breaks */
+    white-space: pre-wrap;
+    cursor: pointer;
+    user-select: none;
+}
+
+.silo-label:hover,
+.silo-label.hovered,
+.silo-label.targeted,
+.silo-label.dragging {
+    background: rgba(5, 195, 222, 0.1);
+}
+
+#active-silo-select {
+    transition: background-color 300ms ease-out, border-color 300ms ease-out;
+}
+#active-silo-select.silo-reminder {
+    background-color: var(--color-brand-light);
+    border-color: var(--color-brand);
+}
+
+.silo-label-grip {
+    display: none;
+    position: absolute;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    cursor: grab;
+    padding: 16px 20px;
+    background-clip: content-box;
+    border-radius: 4px;
+    color: #999;
+    font-size: 11px;
+    font-weight: normal;
+    font-family: Arial, sans-serif;
+    white-space: nowrap;
+    background: rgba(255, 255, 255, 0.9);
+    user-select: none;
+}
+
+.silo-label-grip:hover {
+    color: #777;
+    background: rgba(255, 255, 255, 1);
+}
+
+.silo-label-drag-icon {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 4px;
+    opacity: 0.5;
+}
+
+.silo-label-drag-icon svg {
+    width: 0.85rem;
+    height: 0.85rem;
+}
+
+.anchor-marks {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.anchor-mark {
+    position: absolute;
+    padding: 6px 11px;
+    border: 1px dashed var(--color-brand);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.85);
+    color: var(--color-brand);
+    font-family: Arial, sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: transform 0.1s, background-color 0.1s, color 0.1s;
+}
+
+.anchor-mark.active {
+    border-style: solid;
+    background: var(--color-brand);
+    color: #fff;
+    transform: scale(1.15);
+}
+
+/* Above #custom-legend, so the lit pill shows through the legend being dragged onto it. */
+.legend-anchor-marks {
+    z-index: 1001;
+}

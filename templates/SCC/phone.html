@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}{{ app_name }}{% endblock %}
+
+{% block viewport %}
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-title" content="SCC">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='SCC/icons/icon-phone-180.png') }}">
+{% endblock %}
+
+{% block manifest %}<link rel="manifest" href="{{ url_for('static', filename='SCC/manifest-phone.json') }}">{% endblock %}
+
+{% block base_style %}
+html, body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+}
+{% endblock %}
+
+{% block body_class %}bg-white text-gray-700{% endblock %}
+
+{% block content %}
+<div id="phone" class="fixed inset-x-0 top-0 h-[100dvh] mx-auto max-w-md flex flex-col overflow-hidden bg-white select-none"></div>
+<div id="phone-install" hidden>
+    <div id="install-row"><button id="install-btn" type="button" disabled class="w-full h-14 mt-3 rounded-lg border border-gray-300 bg-white text-[19px] font-semibold active:bg-gray-100 disabled:hidden">Add to the home screen</button></div>
+</div>
+{% endblock %}
+
+{% block version_badge %}{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='SCC/pwaInstall.js') }}"></script>
+<script src="{{ url_for('static', filename='lib/qrcode-generator.min.js') }}" integrity="sha384-lQXOAyZwHXE55JFyrOMB7nY2Wv+m5ZWNtJcHrd1rceRQXAYNLak8ukN5TjBTcIwz" crossorigin="anonymous"></script>
+<script src="{{ url_for('static', filename='lib/socket.io-4.7.4.min.js') }}" integrity="sha384-Y8fKflc8zEmXkjxVrbyTcNxmVD5kL/6gJPKQHtNMSMMoiXOUlp0pSwQ672otip3q" crossorigin="anonymous"></script>
+<script type="module" src="{{ url_for('static', filename='SCC/phonePage.js') }}"></script>
+{% endblock %}

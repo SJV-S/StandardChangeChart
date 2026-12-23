@@ -1,0 +1,144 @@
+<div class="chart-menu-tab-inner flex flex-col h-full">
+    <div class="chart-menu-icon-group">
+        <div class="chart-menu-icon-category cel-basic-cat">
+            <h2>Trend <span data-icon="helpCircle" data-tooltip="See gradual changes."></span></h2>
+            <button type="button" class="chart-menu-icon-btn" data-action="cel-trend" data-icon="scatterLine" title="Add a trend line"></button>
+        </div>
+        <div class="chart-menu-icon-category cel-basic-cat">
+            <h2>Trend &amp; variation</h2>
+            <button type="button" class="chart-menu-icon-btn" data-action="cel-trend-bounce" data-icon="trendWithBounce" title="Add a trend line showing variation"></button>
+        </div>
+
+        <div class="chart-menu-icon-category advanced-section">
+            <h2>Trend <span data-icon="helpCircle" data-tooltip="See gradual changes."></span></h2>
+            <div class="chart-menu-icon-group-row">
+                <button type="button" class="chart-menu-icon-btn" data-action="cel-trend" data-icon="scatterLine" title="Add a trend line"></button>
+                <button type="button" class="chart-menu-icon-btn" data-action="cel-trend-bounce" data-icon="trendWithBounce" title="Add a trend line showing variation"></button>
+            </div>
+        </div>
+        <div class="chart-menu-icon-category advanced-section">
+            <h2>Level <span data-icon="helpCircle" data-tooltip="See normal or typical performance to notice abrupt before-and-after changes."></span></h2>
+            <div class="chart-menu-icon-group-row">
+                <button type="button" class="chart-menu-icon-btn" data-action="cel-level" data-icon="levelWithoutBounce" title="Add a level line"></button>
+                <button type="button" class="chart-menu-icon-btn" data-action="cel-level-bounce" data-icon="levelWithBounce" title="Add a level line showing variation"></button>
+            </div>
+        </div>
+    </div>
+
+    <details id="cel-list-details" class="group mt-3 pt-3 border-t border-gray-200">
+        <summary class="list-heading">
+            <svg class="w-3 h-3 transition-transform group-open:rotate-90" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M4 2L8 6L4 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Existing lines</span>
+            <span data-icon="helpCircle" data-tooltip="List of added trend and level lines. Click a row to flash it on the chart. Hover over row for remove and edit options."></span>
+        </summary>
+        <div id="cel-line-list" class="mt-2 max-h-64 overflow-y-auto divide-y divide-gray-100"></div>
+    </details>
+
+    <div class="advanced-section mt-3 pt-3 border-t border-gray-200">
+        <details id="cel-advanced-details" class="group">
+            <summary class="list-heading">
+                <svg class="w-3 h-3 transition-transform group-open:rotate-90" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M4 2L8 6L4 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span>Advanced</span>
+            </summary>
+            <div class="pt-3 space-y-4">
+
+                <div>
+                    <label class="panel-label">Trend method</label>
+                    <select id="cel-trend-method" class="select w-full">
+                        <option value="Theil-Sen">Theil-Sen (default)</option>
+                        <option value="Least-squares">Least-squares</option>
+                        <option value="Quarter-intersect">Quarter-intersect</option>
+                        <option value="Split-middle-line">Split-middle-line</option>
+                        <option value="Power law">Power law</option>
+                    </select>
+                </div>
+
+                <div id="cel-power-law-fit-row" style="display:none">
+                    <label class="panel-label" for="cel-power-law-fit">Fit</label>
+                    <select id="cel-power-law-fit" class="select w-full">
+                        <option value="Theil-Sen">Theil-Sen (default)</option>
+                        <option value="Least-squares">Least-squares</option>
+                    </select>
+                </div>
+                <div id="cel-power-law-origin-row" style="display:none">
+                    <label class="panel-label">Power law origin</label>
+                    <input type="text" id="cel-power-law-origin" placeholder="e.g. 3-Jan-2009"
+                        class="field w-full">
+                </div>
+
+                <div>
+                    <label class="panel-label">Level method</label>
+                    <select id="cel-level-method" class="select w-full">
+                        <option value="Mean">Mean</option>
+                        <option value="Median">Median (default)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="panel-label">Bounce envelope</label>
+                    <select id="cel-bounce-envelope" class="select w-full">
+                        <option value="Percentile">Percentile</option>
+                        <option value="Interquartile range">Interquartile range</option>
+                        <option value="Standard deviation">Standard deviation</option>
+                        <option value="90% confidence interval">90% confidence interval</option>
+                    </select>
+                </div>
+
+                <div id="cel-bounce-percentile-row" class="space-y-4" style="display:none">
+                    <div>
+                        <label class="panel-label">Bands</label>
+                        <div class="grid grid-cols-[1fr_auto_1fr_1.5rem] gap-2 items-center">
+                            <div class="field-unit">
+                                <input type="number" id="cel-bounce-percentile-lower" aria-label="Lower percentile" min="0" max="49" step="1" class="field">
+                                <span class="field-unit-label">%</span>
+                            </div>
+                            <span class="text-xs text-gray-500">to</span>
+                            <div class="field-unit">
+                                <input type="number" id="cel-bounce-percentile-upper" aria-label="Upper percentile" min="51" max="100" step="1" class="field">
+                                <span class="field-unit-label">%</span>
+                            </div>
+                            <span></span>
+                        </div>
+                        <div id="cel-extra-bands" class="space-y-2 mt-2"></div>
+                        <button type="button" id="cel-add-band" class="text-xs text-brand hover:underline mt-2">+ Add band</button>
+                    </div>
+                    <div>
+                        <label class="panel-label" for="cel-band-shape">Band method</label>
+                        <select id="cel-band-shape" class="select w-full">
+                            <option value="fixed">Residual percentiles (default)</option>
+                            <option value="fitted">Quantile regression</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="panel-label" for="cel-band-shading">Shading</label>
+                        <select id="cel-band-shading" class="select w-full">
+                            <option value="lines">Lines only (default)</option>
+                            <option value="shaded">Shaded</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="panel-label">Forecast</label>
+                    <div class="field-unit">
+                        <input type="number" id="cel-forecast" min="0" max="100" class="field pr-16">
+                        <span id="cel-forecast-unit" class="field-unit-label">days</span>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="panel-label">Change label</label>
+                    <select id="cel-label-format" class="select w-full">
+                        <option value="celeration">Change label (default)</option>
+                        <option value="doubling">Doubling time</option>
+                    </select>
+                </div>
+
+            </div>
+        </details>
+    </div>
+</div>

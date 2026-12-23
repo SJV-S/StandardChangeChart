@@ -1,0 +1,69 @@
+<!-- Menu overlay -->
+<div id="counter-overlay" class="menu-loading page-fade">
+    <div class="chart-menu-tabs">
+        <div class="chart-menu-group" role="group" aria-label="Data">
+            <span class="chart-menu-group-label" aria-hidden="true">Data</span>
+            <button class="chart-menu-tab-btn" data-tab="data" title="Enter Data (Shift+D)">Enter<br>Data</button>
+            <button class="chart-menu-tab-btn" data-tab="series" title="Modify Counts (Shift+S)">Modify<br>Counts</button>
+        </div>
+        <div class="chart-menu-group" role="group" aria-label="Analysis">
+            <span class="chart-menu-group-label" aria-hidden="true">Analysis</span>
+            <button class="chart-menu-tab-btn" data-tab="goals" title="Set Goals (Shift+G)">Set<br>Goals</button>
+            <button class="chart-menu-tab-btn" data-tab="events" title="Mark Events (Shift+E)">Mark<br>Events</button>
+            <button class="chart-menu-tab-btn" data-tab="trend" title="See Trends (Shift+T)">See<br>Trends</button>
+        </div>
+        <div class="chart-menu-group" role="group" aria-label="Other">
+            <span class="chart-menu-group-label" aria-hidden="true">Other</span>
+            <button class="chart-menu-tab-btn" data-tab="chart" title="Adjust Chart (Shift+C)">Adjust<br>Chart</button>
+            <button class="chart-menu-tab-btn relative" data-tab="share" title="Share Chart (Shift+R)">Share<br>Chart<span id="share-request-dot" hidden class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500 [.active>&]:hidden"></span></button>
+            <button class="chart-menu-tab-btn relative" data-tab="chat" title="Chat" style="display: none">Chat<span id="chat-new-dot" hidden class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500 [.active>&]:hidden" role="img" aria-label="New messages"></span></button>
+        </div>
+        <div class="chart-menu-foot">
+            {% if show_home_link %}
+            <a href="{{ url_for('index') }}" id="home-link" class="btn-icon h-14 w-14" data-icon="arrowLeft" title="Charts (Shift+H)" aria-label="Charts"></a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Tab Content -->
+    <div id="chart-menu-content" class="chart-menu-content">
+        <div id="chart-content" class="chart-menu-tab-pane">
+            {% include 'SCC/menu/settings_tab.html' %}
+        </div>
+        <div id="series-content" class="chart-menu-tab-pane">
+            {% include 'SCC/menu/series_tab.html' %}
+        </div>
+        <div id="data-content" class="chart-menu-tab-pane">
+            {% include 'SCC/menu/data_tab.html' %}
+        </div>
+        <div id="goals-content" class="chart-menu-tab-pane">
+            {% include 'SCC/menu/goals_tab.html' %}
+        </div>
+        <div id="events-content" class="chart-menu-tab-pane">
+            {% include 'SCC/menu/events_tab.html' %}
+        </div>
+        <div id="trend-content" class="chart-menu-tab-pane">
+            {% include 'SCC/menu/trend_tab.html' %}
+        </div>
+        <div id="share-content" class="chart-menu-tab-pane">
+            {% include 'SCC/menu/share_tab.html' %}
+        </div>
+        <div id="chat-content" class="chart-menu-tab-pane">
+            {% include 'SCC/menu/chat_tab.html' %}
+        </div>
+        <!-- Crosshair info panel (shown when Shift+hover) -->
+        <div id="crosshair-content" class="chart-menu-tab-pane">
+            <div class="flex flex-col w-full h-full box-border px-5 py-6">
+                <div id="crosshair-info" class="flex flex-col leading-snug text-gray-700"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="undo-redo-container">
+        <span class="undo-redo-label">Undo/Redo</span>
+        <div class="undo-redo-buttons">
+            <button id="undo-btn" class="undo-redo-btn" data-icon="undoArrow" title="Undo (Ctrl+Z)" disabled></button>
+            <button id="redo-btn" class="undo-redo-btn" data-icon="redoArrow" title="Redo (Ctrl+Y)" disabled></button>
+        </div>
+    </div>
+</div>

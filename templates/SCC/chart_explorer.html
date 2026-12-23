@@ -1,0 +1,623 @@
+{% extends "base.html" %}
+{% from "SCC/modalClose.html" import modal_close %}
+
+{% block title %}Charts{% endblock %}
+
+{% block head_scripts %}
+<script src="{{ url_for('static', filename='SCC/phoneRedirect.js') }}"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='SCC/css/chart_overlays.css') }}">
+{% endblock %}
+
+{% block base_style %}
+html, body {
+    height: 100%;
+}
+html {
+    scrollbar-gutter: stable;
+}
+.expand-btn.expanded {
+    transform: rotate(90deg);
+}
+.credits-row {
+    display: none;
+}
+.credits-row.expanded {
+    display: table-row;
+}
+.table-row:hover {
+    background: #f8fafc;
+    cursor: pointer;
+}
+.table-row.selected {
+    background: #f0fdfa;
+}
+.chart-tile {
+    cursor: pointer;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.chart-tile:hover {
+    border-color: #cbd5e1;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+.chart-tile.selected {
+    border-color: var(--color-brand);
+    background: var(--color-brand-light);
+}
+.chart-link:hover {
+    color: var(--color-brand);
+}
+.delete-btn,
+.add-label-btn {
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+.table-row:hover .delete-btn,
+.chart-tile:hover .delete-btn,
+.table-row:hover .add-label-btn,
+.chart-tile:hover .add-label-btn,
+.chart-item:has(:focus-visible) .delete-btn,
+.chart-item:has(:focus-visible) .add-label-btn {
+    opacity: 1;
+}
+.row-select {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.1s ease;
+}
+.table-row:hover .row-select,
+.chart-tile:hover .row-select,
+.chart-item:has(:focus-visible) .row-select,
+.row-select:checked {
+    opacity: 1;
+    pointer-events: auto;
+}
+@media (any-pointer: coarse) {
+    .delete-btn,
+    .add-label-btn,
+    .row-select {
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+td.select-col {
+    cursor: pointer;
+}
+{% endblock %}
+
+{% block body_class %}bg-white min-h-screen{% endblock %}
+
+{% block content %}
+<!-- Header -->
+<header class="border-b border-gray-200 bg-white sticky top-0 z-10">
+    <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
+        <div class="relative flex items-center gap-2 min-w-0">
+            <canvas id="user-lifehash" class="rounded-full flex-shrink-0" style="display:none;width:26px;height:26px" title="This picture represents your unique user identity. It will look the same if you are using the same identity on different devices and/or internet browsers."></canvas>
+            <h1 id="explorer-title" class="text-xl font-semibold leading-tight text-gray-700 cursor-pointer select-none hover:text-brand transition-colors line-clamp-2 min-w-0" title="Click to change username">Charts</h1>
+            <button id="identity-switcher-btn" type="button" class="hidden shrink-0 text-gray-500 hover:text-gray-600 transition-colors" title="Switch identity">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 9l-7 7-7-7"/>
+                </svg>
+            </button>
+            <div id="username-popup" class="hidden absolute top-full left-0 mt-1 bg-white rounded-lg shadow-lg ring-1 ring-gray-900/5 p-3 z-20">
+                <label class="block text-xs font-semibold text-gray-500 mb-2">New username</label>
+                <div class="flex items-center gap-2">
+                    <input id="username-popup-input" type="text" class="field w-44" placeholder="Your name" autocomplete="off" maxlength="50">
+                    <button id="username-popup-save" type="button" class="btn btn-primary">Save</button>
+                </div>
+            </div>
+            <div id="identity-switcher-dropdown" class="hidden absolute top-full left-0 mt-1 bg-white rounded-lg shadow-lg ring-1 ring-gray-900/5 py-1 z-20 min-w-[12rem] max-h-64 overflow-y-auto"></div>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+            <button id="contacts-btn" title="Contacts" class="btn btn-quiet">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+                </svg>
+                <span class="hidden lg:inline">Contacts</span>
+                <span id="team-requests" hidden class="px-1.5 rounded text-xs leading-5 font-semibold bg-brand-light text-brand-hover"></span>
+            </button>
+            <button id="help-btn" title="Help" class="btn btn-quiet">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+                </svg>
+                <span class="hidden lg:inline">Help</span>
+            </button>
+            <button id="feedback-btn" title="Leave Feedback" class="btn btn-quiet">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-3 3v-3z"/>
+                </svg>
+                <span class="hidden lg:inline">Leave Feedback</span>
+            </button>
+            <button id="settings-btn" title="App Settings" class="btn btn-quiet">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.573-1.066z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                </svg>
+                <span class="hidden lg:inline">App Settings</span>
+            </button>
+            <a href="{{ url_for('new_chart') }}" title="New Chart" class="new-chart-btn btn btn-primary ml-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4v16m8-8H4"/>
+                </svg>
+                <span class="hidden lg:inline">New Chart</span>
+            </a>
+        </div>
+    </div>
+
+</header>
+
+<main class="page-fade max-w-7xl mx-auto px-6 py-8">
+<div class="flex flex-col lg:flex-row gap-6 lg:gap-8">
+<nav id="label-panel" aria-label="Labels" class="flex flex-wrap lg:flex-nowrap lg:flex-col gap-0.5 lg:w-48 shrink-0 p-0.5 max-h-40 lg:max-h-[calc(100vh-8rem)] overflow-y-auto lg:sticky lg:top-24 lg:self-start"></nav>
+<div class="flex-1 min-w-0">
+    <div id="inbox" role="region" aria-label="Invites and requests"></div>
+    <!-- Search Bar -->
+    <div class="mb-6">
+        <div id="filter-row" class="flex items-center gap-3">
+            <div class="relative flex-1 max-w-sm">
+                <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                </svg>
+                <input
+                    type="text"
+                    id="search-input"
+                    placeholder="Search by name, description or label"
+                    class="field w-full pl-10"
+                    autocomplete="off"
+                >
+            </div>
+            <div class="ml-auto flex items-center gap-2 shrink-0">
+                <label class="flex items-center gap-2 text-sm text-gray-500">
+                    Sort by
+                    <select id="sort-select" class="select">
+                        <option value="date">Date changed</option>
+                        <option value="name">Name</option>
+                    </select>
+                </label>
+                <div class="flex items-center gap-0.5 bg-gray-100 rounded-lg p-0.5">
+                    <button type="button" class="view-mode-btn inline-flex items-center justify-center h-9 w-9 rounded-md text-gray-500 hover:text-gray-700 transition-colors aria-pressed:bg-white aria-pressed:text-gray-700 aria-pressed:shadow-sm" data-view="list" title="List view" aria-pressed="false">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 6h16M4 12h16M4 18h16"/>
+                        </svg>
+                    </button>
+                    <button type="button" class="view-mode-btn inline-flex items-center justify-center h-9 w-9 rounded-md text-gray-500 hover:text-gray-700 transition-colors aria-pressed:bg-white aria-pressed:text-gray-700 aria-pressed:shadow-sm" data-view="grid" title="Thumbnail view" aria-pressed="false">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v6H4zM14 15h6v6h-6z"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+        <div id="selection-bar" class="hidden flex-wrap items-center gap-2 min-h-10">
+            <span id="selection-count" class="mr-2 text-sm text-gray-500 whitespace-nowrap" role="status"></span>
+            <button id="select-all-btn" class="btn btn-secondary"></button>
+            <button id="clear-selection-btn" class="btn btn-secondary">Clear selection</button>
+            <span class="w-px h-6 mx-2 bg-gray-200" aria-hidden="true"></span>
+            <button id="share-charts-btn" class="btn btn-secondary">Share</button>
+            <button id="edit-labels-btn" class="btn btn-secondary">Labels</button>
+            <button id="move-account-btn" class="hidden btn btn-secondary">Move to account</button>
+            <button id="bulk-delete-btn" class="btn btn-danger">Delete charts</button>
+        </div>
+    </div>
+
+    <!-- Empty State -->
+    <div id="empty-state" class="hidden text-center py-16">
+        <h2 class="text-base font-semibold text-gray-700 mb-2">No charts yet</h2>
+        <p class="text-gray-500 mb-6">Create your first chart to get started</p>
+        <a href="{{ url_for('new_chart') }}" class="new-chart-btn btn btn-primary">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4v16m8-8H4"/>
+            </svg>
+            New Chart
+        </a>
+    </div>
+
+    <!-- No Results State -->
+    <div id="no-results" class="hidden text-center py-16">
+        <p class="text-gray-500">No charts found</p>
+    </div>
+
+    <!-- Charts Table -->
+    <div id="charts-container" class="hidden">
+        <table class="w-full table-fixed">
+            <thead>
+                <tr class="border-b border-gray-200">
+                    <th class="select-col w-8 py-3 pl-2 text-left"><input type="checkbox" id="select-all-checkbox" class="accent-brand w-4 h-4 align-middle" title="Select all" aria-label="Select all charts"></th>
+                    <th class="w-10 py-3"></th>
+                    <th class="py-3 text-left">
+                        <button class="sort-header inline-flex items-center gap-1 text-[11px] font-semibold text-gray-500 uppercase tracking-wider hover:text-gray-700" data-col="name">Name<svg class="sort-chevron hidden w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg></button>
+                    </th>
+                    <th class="w-0 md:w-40 lg:w-48 xl:w-64 py-3 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-wider"><span class="hidden md:inline">Labels</span></th>
+                    <th class="w-40 md:w-44 py-3 text-left">
+                        <button class="sort-header inline-flex items-center gap-1 text-[11px] font-semibold text-gray-500 uppercase tracking-wider hover:text-gray-700" data-col="date">Date changed<svg class="sort-chevron hidden w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg></button>
+                    </th>
+                    <th class="w-0 md:w-20 py-3"></th>
+                    <th class="w-12 py-3"></th>
+                </tr>
+            </thead>
+            <tbody id="charts-table" class="divide-y divide-gray-100">
+            </tbody>
+        </table>
+    </div>
+
+    <div id="charts-grid" class="hidden grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-4"></div>
+
+    <!-- Pagination -->
+    <div id="pagination" class="hidden flex items-center justify-between mt-6 pt-4 border-t border-gray-200">
+        <span id="page-info" class="text-sm text-gray-500"></span>
+        <div class="flex gap-2">
+            <button id="prev-page" class="btn btn-secondary">Previous</button>
+            <button id="next-page" class="btn btn-secondary">Next</button>
+        </div>
+    </div>
+</div>
+</div>
+</main>
+
+<!-- Delete Confirmation Modal -->
+<div id="delete-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
+    <div class="modal-shell max-w-sm mx-4">
+        <h3 class="modal-title mb-2">Delete Chart</h3>
+        <p>Are you sure you want to delete "<span id="delete-chart-name" class="font-semibold inline-block max-w-full truncate align-bottom"></span>"? This cannot be undone.<span id="delete-shared-note" class="hidden"> It is shared, so this also deletes it for everyone you shared it with.</span><span id="delete-leave-note" class="hidden"> Someone else owns it, so this only removes it from your account.</span><span id="delete-labels-note" class="break-words"></span></p>
+        <div class="modal-footer">
+            <button id="cancel-delete" class="btn btn-secondary">Cancel</button>
+            <button id="confirm-delete" class="btn btn-danger-solid">Delete</button>
+        </div>
+    </div>
+</div>
+
+<!-- Bulk Delete Confirmation Modal -->
+<div id="bulk-delete-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
+    <div class="modal-shell max-w-sm mx-4">
+        <h3 class="modal-title mb-2">Delete Charts</h3>
+        <p id="bulk-delete-message"></p>
+        <div class="modal-footer">
+            <button id="cancel-bulk-delete" class="btn btn-secondary">Cancel</button>
+            <button id="confirm-bulk-delete" class="btn btn-danger-solid">Delete</button>
+        </div>
+    </div>
+</div>
+
+<!-- Labels Modal -->
+<div id="labels-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
+    <div class="modal-shell max-w-sm mx-4">
+        <div class="modal-header">
+            <div class="min-w-0">
+                <h3 class="modal-title">Labels</h3>
+                <p id="labels-modal-target" class="truncate"></p>
+            </div>
+            {{ modal_close('close-labels') }}
+        </div>
+        <input type="text" id="label-input" class="field w-full shrink-0" placeholder="Find or add a label" aria-label="Find or add a label" autocomplete="off" maxlength="50">
+        <div id="label-choices" class="mt-3 -mx-2 h-72 overflow-y-auto"></div>
+        <p id="labels-device-note" class="hidden mt-3 text-xs text-gray-500">Labels on charts others shared with you stay on this device.</p>
+        <div class="modal-footer">
+            <button id="done-labels" class="btn btn-primary">Done</button>
+        </div>
+    </div>
+</div>
+
+<!-- Move or Copy to Account Modal -->
+<div id="move-account-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
+    <div class="modal-shell max-w-sm mx-4">
+        <div class="modal-header">
+            <h3 class="modal-title">Move or copy to account</h3>
+            {{ modal_close('close-move-account') }}
+        </div>
+        <div id="account-move-mode" class="flex gap-4 mb-3 text-sm text-gray-700" role="radiogroup" aria-label="Move or copy">
+            <label class="flex items-center gap-2 cursor-pointer">
+                <input type="radio" name="account-move-mode" value="move" checked class="accent-brand">
+                Move
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+                <input type="radio" name="account-move-mode" value="copy" class="accent-brand">
+                Copy
+            </label>
+        </div>
+        <p class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-2">Your accounts</p>
+        <div id="account-move-list" class="bg-gray-50 border border-gray-200 rounded-lg max-h-48 overflow-y-auto flex flex-col mb-3"></div>
+        <p id="account-move-note" class="text-xs text-gray-500"></p>
+        <div class="modal-footer">
+            <button id="cancel-move-account" class="btn btn-secondary">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<!-- Shared Identity Invite Modal -->
+<div id="shared-identity-invite-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
+    <div class="modal-shell max-w-md mx-4">
+        <h3 class="modal-title">Invite for a shared account</h3>
+        <p class="text-sm text-gray-600 mt-1">by <span id="shared-identity-invite-sender" class="font-semibold"></span></p>
+        <p class="text-sm text-gray-700 mt-4"><span class="font-semibold">Account:</span> <span id="shared-identity-invite-account"></span></p>
+        <p id="shared-identity-invite-purpose-row" class="text-sm text-gray-700 mt-1 hidden"><span class="font-semibold">Purpose:</span> <span id="shared-identity-invite-purpose"></span></p>
+        <p class="text-xs text-red-600 mt-4">Everyone has equal access to all charts associated with this account. Think of this as a shared folder.</p>
+        <div class="modal-footer">
+            <button id="shared-identity-invite-decline" class="btn btn-secondary">Decline</button>
+            <button id="shared-identity-invite-accept" class="btn btn-primary">Accept</button>
+        </div>
+    </div>
+</div>
+
+<!-- Settings Modal -->
+<div id="settings-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
+    <div class="modal-shell max-w-md mx-4">
+    <div id="settings-panel">
+        <div class="modal-header items-center">
+            <h3 class="modal-title mr-auto">App Settings</h3>
+            <div id="install-row" class="flex items-center gap-2">
+                <button id="install-btn" disabled class="btn btn-quiet" type="button">
+                    <span id="install-btn-label">Install App</span>
+                </button>
+                <span id="install-help-unsupported" data-icon="helpCircle" data-tooltip="This feature is only supported in Chrome and other Chrome-based browsers."></span>
+                <span id="install-help-supported" class="hidden" data-icon="helpCircle" data-tooltip="This will add a shortcut to your home screen."></span>
+            </div>
+            {{ modal_close('settings-close-btn') }}
+        </div>
+
+        <!-- Username -->
+        <div class="mb-6">
+            <label for="settings-owner-name" class="block text-sm text-gray-700 mb-1">Username</label>
+            <input
+                type="text"
+                id="settings-owner-name"
+                class="field w-full"
+                placeholder="Your name"
+                autocomplete="off"
+                maxlength="50"
+            >
+        </div>
+
+        <!-- Preferences -->
+        <div class="py-6 border-t border-gray-200">
+            <label class="flex items-center gap-3 mb-3 cursor-pointer">
+                <input type="checkbox" id="settings-sync-checkbox" class="accent-brand w-4 h-4">
+                <span class="text-sm text-gray-700">Use our server</span>
+                <span data-icon="helpCircle" data-tooltip="Needed for your other devices, sharing, contacts and your phone. When it is off, the app doesn't contact our server. When it is on, encrypted copies of all charts are kept there. Your charts are private through encryption. By design, the server cannot read or recover them if you lose your account. Think of the server as a blind relay and not storage. Regular backups are therefore recommended."></span>
+            </label>
+
+            <label class="flex items-center gap-3 mb-3 cursor-pointer">
+                <input type="checkbox" id="settings-advanced-checkbox" class="accent-brand w-4 h-4">
+                <span class="text-sm text-gray-700">Advanced settings</span>
+                <span data-icon="helpCircle" data-tooltip="Reveals an Advanced panel at the bottom of several chart tabs (line styling, trend methods, series options) and additional controls in Chart settings."></span>
+            </label>
+
+            <label class="flex items-center gap-3 cursor-pointer">
+                <input type="checkbox" id="backup-reminder-checkbox" class="accent-brand w-4 h-4">
+                <span class="text-sm text-gray-700">Remind me to back up</span>
+            </label>
+            <div id="backup-reminder-options" class="hidden mt-3 flex items-center gap-2">
+                <span class="text-sm text-gray-600">Every</span>
+                <input type="number" id="backup-reminder-interval" min="1" max="365" value="2"
+                       class="field w-16">
+                <select id="backup-reminder-unit" class="select">
+                    <option value="days">Days</option>
+                    <option value="weeks" selected>Weeks</option>
+                    <option value="months">Months</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Accounts -->
+        <div class="py-6 border-t border-gray-200">
+            <!-- Save backup to file -->
+            <div class="flex items-center gap-2">
+                <button id="backup-export-btn" class="flex-1 btn btn-secondary">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                    Save backup
+                </button>
+                <span data-icon="helpCircle" data-tooltip="This creates a backup file of everything. Use it to recover all your charts and account(s). Store it somewhere safe."></span>
+            </div>
+            <p id="backup-last-saved" class="text-xs mt-1 text-red-600 hidden"></p>
+
+            <!-- Restore backup -->
+            <div id="backup-import-section" class="mt-3">
+                <div class="flex items-center gap-2">
+                    <button id="backup-import-btn" class="flex-1 btn btn-secondary">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                        </svg>
+                        Restore backup
+                    </button>
+                    <span data-icon="helpCircle" data-tooltip="Brings your accounts, charts and contacts back, from a backup file or from your phone."></span>
+                </div>
+                <p id="import-status" class="text-sm mt-2 hidden"></p>
+            </div>
+
+            <div id="restore-confirm" class="hidden mt-3">
+                <p class="text-sm text-gray-600 mb-4">
+                    Restoring replaces the account on this device with the one in the backup. Without a backup of the current account, it cannot be recovered.
+                </p>
+                <div class="flex gap-3">
+                    <button id="restore-save-first-btn" class="flex-1 btn btn-secondary">
+                        Save backup first
+                    </button>
+                    <button id="restore-confirm-btn" class="flex-1 btn btn-danger">
+                        Restore
+                    </button>
+                    <button id="restore-cancel-btn" class="flex-1 btn btn-secondary">
+                        Cancel
+                    </button>
+                </div>
+            </div>
+
+            <!-- Confirmation for existing charts (backup restore) -->
+            <div id="sync-confirm" class="hidden mt-3">
+                <p class="text-sm text-gray-600 mb-4">
+                    <span class="font-semibold">Keep the <span id="sync-chart-count"></span> on this device?</span> Deleting covers all accounts on this device and can't be undone. Charts the server has for the restored account come back when it syncs.
+                </p>
+                <div class="flex gap-3">
+                    <button id="sync-cancel-btn" class="flex-1 btn btn-secondary">
+                        Cancel
+                    </button>
+                    <button id="sync-discard-btn" class="flex-1 btn btn-danger">
+                        Delete them
+                    </button>
+                    <button id="sync-keep-btn" class="flex-1 btn btn-secondary">
+                        Keep them
+                    </button>
+                </div>
+            </div>
+
+            <!-- Manage accounts entry point (advanced settings only) -->
+            <div id="accounts-row" class="hidden flex items-center gap-2 mt-3">
+                <button id="accounts-open-btn" class="flex-1 btn btn-secondary" type="button">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+                    </svg>
+                    Manage accounts
+                </button>
+                <span data-icon="helpCircle" data-tooltip="In addition to your primary account, you can create sub-accounts. Each account is a separate silo. They can be shared as a link, giving everyone equal access to a group of charts. Or share it with an AI agent, allowing it to create charts under that sub-account while the rest of your charts stay out of its reach."></span>
+            </div>
+
+            <div class="flex items-center gap-2 mt-3">
+                <button id="connect-phone-btn" class="flex-1 btn btn-secondary" type="button">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+                    </svg>
+                    Connect phone
+                </button>
+                <span data-icon="helpCircle" data-tooltip="Puts your accounts, charts and contacts on your phone, so that you can enter data when you are away from the computer. Everything stays in sync. The phone is also an extra backup: if you lose this computer, Restore backup can bring everything back from it."></span>
+            </div>
+
+            <div id="galleries-row" class="hidden flex items-center gap-2 mt-3">
+                <button id="galleries-open-btn" class="flex-1 btn btn-secondary" type="button">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.5-4.5a2 2 0 012.8 0L16 16m-2-2l1.5-1.5a2 2 0 012.8 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                    </svg>
+                    Published galleries
+                </button>
+                <span data-icon="helpCircle" data-tooltip="The galleries you published. Anyone with a gallery's link can see its charts."></span>
+            </div>
+        </div>
+
+        <div class="modal-footer mt-0 pt-4 border-t border-gray-100">
+            <button id="settings-basics-btn" class="btn btn-quiet modal-footer-start -ml-4">App basics</button>
+            <span id="settings-status" class="text-xs"></span>
+            <a href="{{ source_url }}" target="_blank" rel="noopener" class="btn btn-quiet">Source code</a>
+        </div>
+    </div>
+
+    <!-- Accounts panel (same modal, swapped in place — no separate overlay) -->
+    <div id="accounts-panel" class="hidden">
+        <div class="modal-header">
+            <h3 class="modal-title">Manage Accounts</h3>
+            {{ modal_close('accounts-close-btn') }}
+        </div>
+
+        <div id="accounts-list" class="space-y-2 mb-3"></div>
+
+        <div id="add-account-actions" class="space-y-2">
+            <button id="add-account-btn" class="w-full btn btn-secondary" type="button">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4v16m8-8H4"/>
+                </svg>
+                Add account
+            </button>
+            <button id="account-from-link-btn" class="w-full btn btn-secondary" type="button">Use a link someone sent you</button>
+        </div>
+
+        <div id="shared-account-link-result" class="hidden mt-4">
+            <p id="shared-account-link-desc" class="text-xs text-gray-500 mb-3">Share this link with whoever should have equal access to this account. It works once and expires in 15 minutes.</p>
+            <div id="shared-account-link-qr" class="flex justify-center mb-3"></div>
+            <div id="shared-account-url-row" class="flex gap-2 mb-2">
+                <input type="text" id="shared-account-link-url" readonly class="field flex-1 bg-gray-50 text-gray-600 truncate">
+                <button id="shared-account-copy-btn" class="btn btn-secondary">
+                    Copy
+                </button>
+            </div>
+            <div id="shared-account-agent-row" class="hidden mb-2">
+                <textarea id="shared-account-agent-text" readonly rows="7" class="field w-full bg-gray-50 mb-2"></textarea>
+                <button id="shared-account-agent-copy-btn" class="w-full btn btn-secondary" type="button">
+                    Copy instructions &amp; link
+                </button>
+            </div>
+            <div class="flex items-center justify-between text-xs text-gray-500 mb-3">
+                <span>Expires in <span id="shared-account-link-countdown" class="font-semibold"></span></span>
+                <span>One-time use only</span>
+            </div>
+            <button id="shared-account-link-done-btn" class="w-full btn btn-primary" type="button">Done</button>
+        </div>
+
+        <div class="modal-footer pt-4 border-t border-gray-100">
+            <button id="accounts-back-btn" class="btn btn-quiet modal-footer-start">&larr; App Settings</button>
+            <button id="accounts-footer-close-btn" class="btn btn-secondary">Close</button>
+        </div>
+    </div>
+    </div>
+</div>
+
+<!-- Feedback Modal -->
+<div id="feedback-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
+    <div class="modal-shell max-w-[56rem] mx-4">
+        <div class="shrink-0 mb-4">
+            <div class="modal-header mb-3">
+                <h3 class="modal-title">Leave Anonymous User Feedback</h3>
+                {{ modal_close('feedback-x-btn') }}
+            </div>
+            <p>This software is still new. We are working to make the power of standard graphic data display accessible to everyone, and make the experience as simple and intuitive as possible. To do so, we need help from users. If your feedback does not fit the mold below, feel free to write in just one of the fields.</p>
+        </div>
+
+        <div class="modal-body-scroll">
+            <table class="w-full text-sm" style="border-collapse: collapse;">
+                <thead>
+                    <tr class="bg-gray-50">
+                        <th class="border border-gray-300 px-3 py-2 text-left font-semibold text-gray-700" style="width: 33%;">What I Tried/Wanted to Do</th>
+                        <th class="border border-gray-300 px-3 py-2 text-left font-semibold text-gray-700" style="width: 33%;">What happened</th>
+                        <th class="border border-gray-300 px-3 py-2 text-left font-semibold text-gray-700" style="width: 34%;">Suggestions for Improvement</th>
+                    </tr>
+                </thead>
+                <tbody id="feedback-table-body">
+                    <tr>
+                        <td class="border border-gray-200 p-1"><textarea class="w-full px-2 py-1 text-sm text-gray-700 border-0 outline-none" rows="3" style="resize: none;"></textarea></td>
+                        <td class="border border-gray-200 p-1"><textarea class="w-full px-2 py-1 text-sm text-gray-700 border-0 outline-none" rows="3" style="resize: none;"></textarea></td>
+                        <td class="border border-gray-200 p-1"><textarea class="w-full px-2 py-1 text-sm text-gray-700 border-0 outline-none" rows="3" style="resize: none;"></textarea></td>
+                    </tr>
+                </tbody>
+            </table>
+            <button id="feedback-add-row-btn" class="mt-3 mb-4 btn btn-secondary">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4v16m8-8H4"/>
+                </svg>
+                Add row
+            </button>
+        </div>
+
+        <div class="modal-footer mt-0 pt-4 border-t border-gray-100">
+            <span id="feedback-status" class="text-sm modal-footer-start"></span>
+            <button id="feedback-close-btn" class="btn btn-secondary">Cancel</button>
+            <button id="feedback-submit-btn" class="btn btn-primary">Submit</button>
+        </div>
+    </div>
+</div>
+
+<!-- Help Modal -->
+<div id="help-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
+    <div class="modal-shell max-w-sm mx-4">
+        <div class="modal-header">
+            <h3 class="modal-title">Ask an AI how to use this app</h3>
+            {{ modal_close('help-modal-close-btn') }}
+        </div>
+        <p>
+            Download this file and drop it into your preferred AI assistant, then ask it
+            any questions you like about how to use the app.
+        </p>
+        <div class="modal-footer">
+            <a id="help-download-btn"
+               href="{{ url_for('static', filename='SCC/scc-manual-ai-prompt.md') }}"
+               download="scc-manual-ai-prompt.md"
+               class="btn btn-primary">Download</a>
+        </div>
+    </div>
+</div>
+
+{% include "SCC/infoModal.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='lib/qrcode-generator.min.js') }}" integrity="sha384-lQXOAyZwHXE55JFyrOMB7nY2Wv+m5ZWNtJcHrd1rceRQXAYNLak8ukN5TjBTcIwz" crossorigin="anonymous"></script>
+<script src="{{ url_for('static', filename='lib/socket.io-4.7.4.min.js') }}" integrity="sha384-Y8fKflc8zEmXkjxVrbyTcNxmVD5kL/6gJPKQHtNMSMMoiXOUlp0pSwQ672otip3q" crossorigin="anonymous"></script>
+<script type="module" src="{{ url_for('static', filename='SCC/chartExplorer.js') }}"></script>
+<script src="{{ url_for('static', filename='SCC/pwaInstall.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='SCC/feedbackModal.js') }}"></script>
+{% endblock %}

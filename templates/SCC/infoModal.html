@@ -1,0 +1,47 @@
+{% from "SCC/modalClose.html" import modal_close %}
+<!-- Web App Info Modal -->
+<div id="info-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
+    <div class="modal-shell max-w-2xl mx-4 max-h-[92vh]">
+        <div class="modal-header mb-0 pb-3 border-b border-gray-100">
+            <div>
+                <h3 class="modal-title">Welcome to the Standard Change Chart</h3>
+                <p class="text-sm text-gray-500 mt-1">A few things worth knowing...</p>
+            </div>
+            {{ modal_close('info-modal-close-btn') }}
+        </div>
+        <div class="modal-body-scroll">
+            <ul class="py-2 pl-5 list-disc">
+                <li class="border-b border-gray-100 last:border-0 py-4 marker:text-gray-500 marker:text-[1em]">
+                    <p class="info-modal-statement text-sm font-semibold text-gray-700 leading-snug">Your account is automatically created upon first visiting the site.</p>
+                    <p class="info-modal-detail mt-1 text-sm text-gray-500 leading-snug">You can start using the app immediately. No signup, no password to remember. Your browser remembers you next time.</p>
+                </li>
+                <li class="border-b border-gray-100 last:border-0 py-4 marker:text-gray-500 marker:text-[1em]">
+                    <p class="info-modal-statement text-sm font-semibold text-gray-700 leading-snug">Your charts are stored in your browser.</p>
+                    <p class="info-modal-detail mt-1 text-sm text-gray-500 leading-snug">Each browser keeps its own copy. To use the same account elsewhere: <em>App Settings</em> &rarr; <em>Save backup</em>, and then <em>Restore backup</em> in the other browser.</p>
+                </li>
+                <li class="border-b border-gray-100 last:border-0 py-4 marker:text-gray-500 marker:text-[1em]">
+                    <p class="info-modal-statement text-sm font-semibold text-gray-700 leading-snug">The app works offline.</p>
+                    <p class="info-modal-detail mt-1 text-sm text-gray-500 leading-snug">Everything is saved locally. You only need a connection to sync with your other devices or with collaborators.</p>
+                </li>
+                <li class="border-b border-gray-100 last:border-0 py-4 marker:text-gray-500 marker:text-[1em]">
+                    <p class="info-modal-statement text-sm font-semibold text-gray-700 leading-snug">Your charts stay on this device until you choose to use our server.</p>
+                    <p class="info-modal-detail mt-1 text-sm text-gray-500 leading-snug">Syncing and sharing need it. The server then keeps an encrypted copy of your charts, which it cannot read. Only someone with access to your device, and the people you share a chart with, can read them. Turn it on or off with <em>Use our server</em> in <em>App Settings</em>.</p>
+                </li>
+                <li class="border-b border-gray-100 last:border-0 py-4 marker:text-gray-500 marker:text-[1em]">
+                    <p class="info-modal-statement text-sm font-semibold text-gray-700 leading-snug">Deleting your browser data deletes your charts. Backing them up once in a while is advised.</p>
+                    <p class="info-modal-detail mt-1 text-sm text-gray-500 leading-snug">The server cannot recover them for you, because they are encrypted with your account key. Use <em>App Settings</em> &rarr; <em>Save backup</em>.</p>
+                </li>
+                <li class="border-b border-gray-100 last:border-0 py-4 marker:text-gray-500 marker:text-[1em]">
+                    <p class="info-modal-statement text-sm font-semibold text-gray-700 leading-snug">The <em>Install App</em> button only adds a shortcut to your home screen.</p>
+                    <p class="info-modal-detail mt-1 text-sm text-gray-500 leading-snug">Nothing is downloaded. It just makes the app open like a regular one. (This feature is only available in Chrome-based browsers.)</p>
+                </li>
+            </ul>
+        </div>
+        <div class="modal-footer mt-0 pt-4 border-t border-gray-100">
+            <label class="modal-footer-start flex items-start gap-2 text-sm text-gray-500 cursor-pointer select-none">
+                <input type="checkbox" id="info-modal-dont-show" class="rounded mt-0.5 flex-shrink-0">
+                <span>Don't show this again.</span>
+            </label>
+        </div>
+    </div>
+</div>

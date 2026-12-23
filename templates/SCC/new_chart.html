@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+
+{% block title %}New Chart{% endblock %}
+
+{% block base_style %}
+html, body {
+    height: 100%;
+}
+{% endblock %}
+
+{% block body_class %}bg-white min-h-screen{% endblock %}
+
+{% block content %}
+<!-- Header -->
+<header class="border-b border-gray-200 bg-white">
+    <div class="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
+        <a href="{{ url_for('index') }}" class="text-brand hover:text-brand-hover text-sm flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 19l-7-7 7-7"/>
+            </svg>
+            Back to Charts
+        </a>
+        <h1 class="text-xl font-semibold text-gray-700">New Chart</h1>
+        <div class="w-24"></div>
+    </div>
+</header>
+
+<main class="page-fade max-w-md mx-auto px-6 py-12">
+    <!-- Chart Name Input -->
+    <div class="mb-8">
+        <label for="chart-name" class="block text-xs font-semibold text-gray-700 mb-2">Chart Name</label>
+        <input
+            type="text"
+            id="chart-name"
+            placeholder="Enter chart name..."
+            class="field w-full"
+            autocomplete="off"
+            maxlength="100"
+        >
+        <p id="name-error" class="mt-2 text-sm text-red-600 hidden">Please enter a chart name</p>
+        <p id="new-chart-label" class="mt-2 text-sm text-gray-500 hidden break-words">Label: <span id="new-chart-label-name" class="font-semibold text-gray-700"></span></p>
+    </div>
+
+    <!-- Chart Options (hidden until name is entered) -->
+    <div id="chart-options" class="hidden">
+        <!-- Minute/Count Toggle -->
+        <div class="mb-8 border border-gray-200 rounded-lg p-4">
+            <div class="flex items-center justify-center gap-2 mb-3">
+                <span class="text-sm font-semibold text-gray-700">Select chart type</span>
+                <span data-icon="helpCircle" data-tooltip="Select the type of chart to use. Count-per-minute charts are for teaching and skill development. Simple count charts are for everything else. When in doubt, use Simple count charts."></span>
+            </div>
+            <div class="flex items-center justify-center gap-6 text-sm text-gray-600">
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="chart-mode" value="count" checked class="accent-brand">
+                    <span>Simple Count</span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="chart-mode" value="minute" class="accent-brand">
+                    <span>Count Per Minute</span>
+                </label>
+            </div>
+        </div>
+
+        <!-- Chart Type Buttons -->
+        <div class="space-y-3">
+            <button class="chart-btn btn btn-secondary w-full" data-type="Daily">Daily</button>
+            <button class="chart-btn btn btn-secondary w-full" data-type="Weekly">Weekly</button>
+            <button class="chart-btn btn btn-secondary w-full" data-type="Monthly">Monthly</button>
+            <button class="chart-btn btn btn-secondary w-full" data-type="Yearly">Yearly</button>
+            <!-- Minute/Intraday are experimental - hidden from creation for everyone for now -->
+            <button class="chart-btn btn btn-secondary w-full" data-type="MinuteXUnit" style="display: none;">Minute</button>
+            <button class="chart-btn btn btn-secondary w-full" data-type="Intraday" style="display: none;">Intraday</button>
+        </div>
+    </div>
+
+    <!-- Divider -->
+    <div class="flex items-center gap-4 mb-6" style="margin-top: 1.5rem">
+        <div class="flex-1 border-t border-gray-300"></div>
+        <span class="text-sm text-gray-500">or</span>
+        <div class="flex-1 border-t border-gray-300"></div>
+    </div>
+
+    <!-- Import Chart -->
+    <button id="import-chart-btn" class="w-full btn btn-secondary">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+        </svg>
+        Import Chart
+    </button>
+    <p id="import-status" class="mt-2 text-sm text-center hidden"></p>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script type="module" src="{{ url_for('static', filename='SCC/newChartFlow.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,242 @@
+<div class="import-tab-container">
+    <div id="import-dropzone-state" class="import-state">
+        <div id="import-dropzone" class="import-dropzone">
+            <div class="import-dropzone-content">
+                <svg class="import-dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="17 8 12 3 7 8"/>
+                    <line x1="12" y1="3" x2="12" y2="15"/>
+                </svg>
+                <p class="import-dropzone-text">Drag and drop file, or click to browse.</p>
+                <p class="import-dropzone-formats">CSV, Excel, ODS</p>
+            </div>
+        </div>
+        <div class="import-helpers">
+            <div class="import-helper-row">
+                <button type="button" id="import-download-template" class="import-helper-link btn btn-quiet">
+                    Get example
+                </button>
+                <span data-icon="helpCircle" data-tooltip="Download an example spreadsheet to see how to enter data."></span>
+            </div>
+            <div class="import-helper-row">
+                <button type="button" id="import-copy-ai-prompt" class="import-helper-link btn btn-quiet">
+                    Copy AI formatting instructions
+                </button>
+                <span data-icon="helpCircle" data-tooltip="Your data might not be organized in a way that the app can read. This prompt contains instructions for your AI on how to re-format the data."></span>
+            </div>
+        </div>
+    </div>
+
+    <div id="import-columns-state" class="import-state" style="display: none;">
+        <div class="flex flex-col flex-1 min-h-0 gap-3 px-2 py-2">
+            <p id="import-columns-heading" class="m-0 text-sm font-semibold text-center text-gray-700 truncate"></p>
+
+            <div class="flex flex-1 min-h-0 gap-3">
+                <div class="flex flex-col flex-1 min-w-0 min-h-0">
+                    <div class="flex items-center gap-1 px-3 pt-2 pb-1 text-xs font-semibold text-gray-500">
+                        Selected
+                        <span id="import-keyword-help" data-icon="helpCircle" class="inline-flex cursor-help text-gray-400 hover:text-gray-500"></span>
+                    </div>
+                    <ul id="import-selected-list" class="flex-1 min-h-0 overflow-y-auto m-0 p-1 list-none"></ul>
+                </div>
+                <div class="flex flex-col flex-1 min-w-0 min-h-0 pl-3 border-l border-gray-200">
+                    <div id="import-available-heading" class="px-3 pt-2 pb-1 text-xs font-semibold text-gray-500">Available columns</div>
+                    <ul id="import-available-list" class="flex-1 min-h-0 overflow-y-auto m-0 p-1 list-none"></ul>
+                    <div id="import-pager" class="flex items-center justify-center gap-3 py-1 text-xs text-gray-500">
+                        <button type="button" id="import-page-prev" class="btn-icon text-base">&lsaquo;</button>
+                        <span id="import-page-label"></span>
+                        <button type="button" id="import-page-next" class="btn-icon text-base">&rsaquo;</button>
+                    </div>
+                    <p id="import-dropped-note" class="hidden m-0 px-3 pt-1 text-xs text-red-600"></p>
+                </div>
+            </div>
+
+            <div id="import-columns-notes" class="flex flex-col gap-0.5 text-xs text-gray-500"></div>
+
+            <div id="import-row-check" class="hidden flex flex-col gap-1 text-xs">
+                <p id="import-row-count" class="m-0 text-gray-700"></p>
+                <p id="import-row-notes" class="m-0 text-gray-700 empty:hidden"></p>
+                <ul id="import-row-problems" class="max-h-24 overflow-y-auto m-0 p-0 list-none text-red-600"></ul>
+            </div>
+
+            <p id="import-series-limit" class="hidden m-0 text-xs text-red-600"></p>
+
+            <div class="import-replace-option flex items-center gap-6">
+                <label id="import-replace-option" class="import-checkbox-label" style="display: none;">
+                    <input type="checkbox" id="import-replace-checkbox">
+                    <span id="import-replace-label">Replace all entries</span>
+                </label>
+                <label class="import-checkbox-label">
+                    <input type="checkbox" id="import-select-all">
+                    <span>Select all columns</span>
+                </label>
+            </div>
+
+            <div class="import-mapping-actions">
+                <button type="button" id="import-cancel-btn" class="btn btn-secondary">Cancel</button>
+                <button type="button" id="import-confirm-btn" class="btn btn-primary" disabled>Import</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="import-progress-state" class="import-state" style="display: none;">
+        <div class="import-progress-container">
+            <div class="import-progress-spinner"></div>
+            <p class="import-progress-text">Importing...</p>
+        </div>
+    </div>
+</div>
+
+<style>
+    .import-tab-container {
+        width: 100%;
+        box-sizing: border-box;
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .import-state {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .import-dropzone {
+        flex: 1;
+        min-height: 120px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 3px dashed #d1d5db;
+        border-radius: 8px;
+        margin: 8px;
+        background-color: #fafafa;
+        transition: all 0.2s ease;
+        cursor: pointer;
+        position: relative;
+    }
+
+    .import-dropzone:hover,
+    .import-dropzone.drag-over {
+        border-color: var(--color-brand);
+        background-color: #f0fdfa;
+    }
+
+    .import-dropzone.drag-over {
+        border-style: solid;
+    }
+
+    .import-dropzone-content {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 8px;
+        pointer-events: none;
+    }
+
+    .import-dropzone-icon {
+        width: 40px;
+        height: 40px;
+        color: #6b7280;
+    }
+
+    .import-dropzone:hover .import-dropzone-icon,
+    .import-dropzone.drag-over .import-dropzone-icon {
+        color: var(--color-brand);
+    }
+
+    .import-dropzone-text {
+        font-size: 14px;
+        font-weight: 600;
+        color: #374151;
+        margin: 0;
+    }
+
+    .import-dropzone-formats {
+        font-size: 12px;
+        color: #6b7280;
+        margin: 0;
+    }
+
+    .import-helpers {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        padding: 4px 8px 8px;
+    }
+
+    .import-helper-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .import-helper-link.copied {
+        color: #22c55e;
+    }
+
+    .import-required {
+        color: #dc2626;
+    }
+
+    .import-replace-option {
+        padding: 8px 0;
+        margin-top: 8px;
+    }
+
+    .import-checkbox-label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        color: #374151;
+        cursor: pointer;
+    }
+
+    .import-checkbox-label input[type="checkbox"] {
+        width: 16px;
+        height: 16px;
+        cursor: pointer;
+    }
+
+    .import-mapping-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: auto;
+        padding-top: 12px;
+    }
+
+    .import-progress-container {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+    }
+
+    .import-progress-spinner {
+        width: 32px;
+        height: 32px;
+        border: 3px solid #e5e7eb;
+        border-top-color: var(--color-brand);
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+        to { transform: rotate(360deg); }
+    }
+
+    .import-progress-text {
+        font-size: 14px;
+        color: #6b7280;
+        margin: 0;
+    }
+</style>

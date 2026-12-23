@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+
+{% block title %}Chart gallery{% endblock %}
+
+{% block head_scripts %}
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="{{ url_for('static', filename='SCC/css/chart_overlays.css') }}">
+{% endblock %}
+
+{% block base_style %}
+html, body {
+    height: 100%;
+}
+.gallery-track {
+    transition: transform 520ms cubic-bezier(.2, .8, .2, 1);
+}
+.gallery-slide img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+.gallery-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+.gallery-arrow svg {
+    width: 1.75rem;
+    height: 1.75rem;
+}
+.gallery-picker[aria-expanded="true"] .gallery-chevron {
+    transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+    .gallery-track, .gallery-thumb { transition: none; }
+}
+{% endblock %}
+
+{% block body_class %}bg-white h-full overflow-hidden{% endblock %}
+
+{% block content %}
+<div id="gallery-message" class="hidden h-full flex flex-col items-center justify-center gap-4 px-6 text-center text-gray-700">
+    <p id="gallery-message-text" class="text-lg"></p>
+    <button id="gallery-copy-link" type="button" class="hidden btn btn-primary">Copy link</button>
+</div>
+
+<div id="gallery" class="hidden h-full flex flex-col lg:flex-row">
+    <aside class="w-full max-h-[50%] lg:w-[264px] lg:max-h-none shrink-0 min-w-0 min-h-0 flex flex-col border-b lg:border-b-0 lg:border-r border-gray-200 bg-gray-50">
+        <button id="gallery-picker" type="button" class="gallery-picker shrink-0 mx-4 mt-3.5 h-11 px-3 flex items-center gap-2 rounded-lg border border-gray-300 bg-white text-left font-semibold text-black hover:border-brand aria-expanded:border-brand" aria-expanded="false" aria-controls="gallery-labels-panel">
+            <span id="gallery-chosen" class="flex-1 min-w-0 truncate"></span>
+            <span id="gallery-chosen-count" class="font-normal text-gray-500"></span>
+            <svg class="gallery-chevron w-4 h-4 shrink-0 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div id="gallery-labels-panel" class="hidden flex-1 min-h-0 flex flex-col px-4 pt-2.5">
+            <input id="gallery-label-search" type="text" class="field shrink-0" placeholder="Search labels" aria-label="Search labels" autocomplete="off" spellcheck="false">
+            <div id="gallery-labels" class="min-h-0 overflow-y-auto mt-2 pb-3.5" role="listbox" aria-label="Labels"></div>
+            <p id="gallery-no-label" class="hidden mx-3 my-3.5 text-sm text-gray-500">No label matches.</p>
+        </div>
+        <nav id="gallery-strip" class="lg:flex-1 min-h-0 flex lg:flex-col gap-3.5 p-4 overflow-x-auto lg:overflow-x-hidden lg:overflow-y-auto" aria-label="Charts in this gallery"></nav>
+    </aside>
+
+    <main class="flex-1 min-w-0 min-h-0 flex flex-col">
+        <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-3 lg:gap-6 pt-3.5 px-4 lg:pr-6 lg:pl-[104px]">
+            <h1 id="gallery-title" class="m-0 text-2xl font-bold leading-tight text-black break-words min-w-0"></h1>
+            <div class="relative shrink-0 flex flex-wrap items-center gap-3 lg:gap-5 whitespace-nowrap">
+                <span id="gallery-count" class="font-semibold text-brand-hover"></span>
+                <button id="gallery-copy" type="button" class="btn btn-primary">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v11m-5-4l5 5 5-5M5 20h14"/></svg>
+                    Copy to my charts
+                </button>
+                <a href="{{ url_for('index') }}" class="btn btn-secondary">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 12l9-9 9 9M5 10v10h5v-6h4v6h5V10"/></svg>
+                    Open the app
+                </a>
+                <div id="gallery-saved" role="status" class="hidden absolute top-full right-0 mt-2 z-10 flex items-center gap-4 px-4 py-3 rounded-lg bg-gray-800 text-white text-sm shadow-lg">
+                    <span id="gallery-saved-text"></span>
+                    <a id="gallery-saved-open" class="font-semibold text-brand-light hover:underline">Open it</a>
+                </div>
+            </div>
+        </div>
+        <div class="flex-1 min-h-0 relative">
+            <div class="absolute inset-y-2 inset-x-16 lg:inset-x-[104px] overflow-hidden">
+                <div id="gallery-track" class="gallery-track flex h-full"></div>
+            </div>
+            <button id="gallery-prev" type="button" class="gallery-arrow absolute left-2 lg:left-6 top-1/2 -mt-6 lg:-mt-8 w-12 h-12 lg:w-16 lg:h-16 rounded-full border-2 border-brand bg-white text-brand-hover shadow-md flex items-center justify-center hover:bg-brand hover:text-white" aria-label="Previous chart">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M15 18l-6-6 6-6"/></svg>
+            </button>
+            <button id="gallery-next" type="button" class="gallery-arrow absolute right-2 lg:right-6 top-1/2 -mt-6 lg:-mt-8 w-12 h-12 lg:w-16 lg:h-16 rounded-full border-2 border-brand bg-white text-brand-hover shadow-md flex items-center justify-center hover:bg-brand hover:text-white" aria-label="Next chart">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M9 18l6-6-6-6"/></svg>
+            </button>
+        </div>
+    </main>
+</div>
+{% endblock %}
+
+{% block version_badge %}{% endblock %}
+
+{% block scripts %}
+<script type="module" src="{{ url_for('static', filename='SCC/galleryPage.js') }}"></script>
+{% endblock %}

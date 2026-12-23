@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>{{ title }}</title>
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{ title }}">
+    <meta property="og:url" content="{{ page_url }}">
+    {%- if preview_url %}
+    <meta property="og:image" content="{{ preview_url }}">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="{{ preview_width }}">
+    <meta property="og:image:height" content="{{ preview_height }}">
+    <meta property="og:image:alt" content="A chart">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="{{ title }}">
+    <meta name="twitter:image" content="{{ preview_url }}">
+    {%- endif %}
+    <style>
+        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #fff; }
+        img { display: block; max-width: 100%; max-height: 100vh; }
+    </style>
+</head>
+<body><img src="{{ image_url }}" alt="A chart"></body>
+</html>

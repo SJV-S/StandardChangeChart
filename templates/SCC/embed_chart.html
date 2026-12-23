@@ -1,0 +1,491 @@
+{% extends "base.html" %}
+
+{% block title %}{{ app_name }}{% endblock %}
+
+{% block head_scripts %}
+<script src="{{ url_for('static', filename='lib/xlsx.full.min.js') }}" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
+<script src="{{ url_for('static', filename='lib/socket.io-4.7.4.min.js') }}" integrity="sha384-Y8fKflc8zEmXkjxVrbyTcNxmVD5kL/6gJPKQHtNMSMMoiXOUlp0pSwQ672otip3q" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='SCC/css/chart_menu.css') }}">
+{% endblock %}
+
+{% block base_style %}
+html, body {
+    height: 100%;
+    overflow: hidden;
+}
+body {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+.date-centered {
+    text-align: center;
+}
+.date-centered::-webkit-calendar-picker-indicator {
+    display: none;
+}
+.date-centered::-webkit-datetime-edit {
+    text-align: center;
+}
+
+/* Custom Legend Styles */
+#custom-legend {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid #ccc;
+    background: rgba(255, 255, 255, 0.9);
+    border-radius: 4px;
+    min-width: 120px;
+    z-index: 1000;
+    pointer-events: all;
+}
+
+.legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 3px;
+    transition: background-color 0.2s;
+}
+
+.legend-item:hover {
+    background-color: rgba(0, 0, 0, 0.05);
+}
+
+.legend-item-hidden {
+    opacity: 0.5;
+}
+
+.legend-marker {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.legend-label {
+    font-size: 14px;
+    font-family: Arial, sans-serif;
+    user-select: none;
+}
+
+/* Note icon - advanced mode only */
+.legend-note-icon {
+    display: none;
+}
+
+.advanced-mode .legend-note-icon {
+    display: inline-flex;
+}
+
+.legend-note-icon svg {
+    width: 0.85rem;
+    height: 0.85rem;
+}
+
+/* Drag section - hidden by default, revealed on legend hover/tap */
+.legend-drag-section {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding-top: 4px;
+}
+
+#custom-legend:hover .legend-drag-section,
+#custom-legend.dragging .legend-drag-section {
+    display: flex;
+}
+
+/* Drag handle inside the hover section */
+.legend-drag-handle {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: grab;
+    width: 100%;
+    padding: 6px 4px;
+    border-radius: 4px;
+    color: #6b7280;
+    font-size: 11px;
+    font-family: Arial, sans-serif;
+    white-space: nowrap;
+    user-select: none;
+}
+
+.legend-drag-handle:hover {
+    color: #4b5563;
+    background: rgba(0, 0, 0, 0.05);
+}
+
+.legend-drag-icon {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 4px;
+    opacity: 0.5;
+}
+
+.legend-drag-icon svg {
+    width: 0.85rem;
+    height: 0.85rem;
+}
+
+/* Chart edge toolbar: the card shows on hover; buttons that are on stay visible without it */
+#chart-toolbar {
+    position: absolute;
+    right: 12px;
+    top: 12px;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px;
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+    background: transparent;
+    transition: background-color 0.2s ease-in-out, border-color 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+}
+
+#chart-area:hover #chart-toolbar {
+    background: white;
+    border-color: #e5e7eb;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+#line-toggle-column {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.chart-toolbar-divider {
+    height: 1px;
+    margin: 2px 4px;
+    background: #e5e7eb;
+    opacity: 0;
+    transition: opacity 0.2s ease-in-out;
+}
+
+#chart-area:hover .chart-toolbar-divider {
+    opacity: 1;
+}
+
+.line-toggle-btn,
+#fullscreen-toggle,
+#crosshair-toggle,
+#zoom-toggle {
+    opacity: 0;
+    transition: opacity 0.2s ease-in-out, background 0.15s, color 0.15s;
+}
+
+#chart-area:hover .line-toggle-btn,
+#chart-area:hover #fullscreen-toggle,
+#chart-area:hover #crosshair-toggle,
+#chart-area:hover #zoom-toggle {
+    opacity: 1;
+}
+
+.line-toggle-btn:disabled,
+#chart-area:hover .line-toggle-btn:disabled,
+#crosshair-toggle:disabled {
+    opacity: 0.3 !important;
+}
+
+/* Chart area needs position for slider */
+#chart-area {
+    position: relative;
+}
+
+#fullscreen-toggle:hover,
+#crosshair-toggle:hover,
+#zoom-toggle:hover,
+.line-toggle-btn:hover {
+    background: #f3f4f6;
+}
+
+/* Silo labels — a silo's name drawn inside its own span on the chart.
+   Positioned by ui/siloLabels.js, which runs on this page too; everything here
+   is appearance only. Kept in step with the same block in view_chart.html. */
+/* font-size and color are per silo and written inline by siloLabels.js; the
+   values here are the same defaults, kept so a label always looks styled. */
+.silo-label {
+    display: inline-flex;
+    align-items: center;
+    /* 3px = the credit annotations' own borderpad, applied constantly. */
+    padding: 3px;
+    font-family: Arial, sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    color: #05c3de;
+    background: rgba(0, 0, 0, 0);
+    /* pre-wrap, not pre-line: pre-line collapses sequences of whitespace, so
+       consecutive newlines collapsed into one. */
+    white-space: pre-wrap;
+    cursor: pointer;
+    user-select: none;
+}
+
+/* The credit lines' and the chart URL's highlight, and nothing else: one
+   property, bgcolor, and deliberately no border. */
+.silo-label:hover,
+.silo-label.hovered,
+.silo-label.dragging {
+    background: rgba(5, 195, 222, 0.1);
+}
+
+/* The drag grip — a SIBLING of the labels, positioned and clamped into the
+   layer by ui/siloLabels.js so it cannot be clipped or rotated. */
+.silo-label-grip {
+    display: none;
+    position: absolute;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    cursor: grab;
+    /* The padding is the hit area and background-clip keeps the visible chip to
+       the text, so the gap between label and grip is reachable without the grip
+       looking oversized. */
+    padding: 16px 20px;
+    background-clip: content-box;
+    border-radius: 4px;
+    color: #6b7280;
+    font-size: 11px;
+    font-weight: normal;
+    font-family: Arial, sans-serif;
+    white-space: nowrap;
+    background: rgba(255, 255, 255, 0.9);
+    user-select: none;
+}
+
+.silo-label-grip:hover {
+    color: #4b5563;
+    background: rgba(255, 255, 255, 1);
+}
+
+.silo-label-drag-icon {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 4px;
+    opacity: 0.5;
+}
+
+.silo-label-drag-icon svg {
+    width: 0.85rem;
+    height: 0.85rem;
+}
+
+/* Snap targets, shown only while a label is being dragged. */
+.anchor-marks {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+/* A named pill rather than a bare dot: the dot was a 12px target that said
+   nothing about which anchor it was. */
+.anchor-mark {
+    position: absolute;
+    /* Placed by its own top-left corner in siloLabels.js, which is what lets it
+       be clamped inside the silo — a centring transform cannot be clamped. */
+    padding: 6px 11px;
+    border: 1px dashed var(--color-brand);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.85);
+    color: var(--color-brand);
+    font-family: Arial, sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: transform 0.1s, background-color 0.1s, color 0.1s;
+}
+
+.anchor-mark.active {
+    border-style: solid;
+    background: var(--color-brand);
+    color: #fff;
+    transform: scale(1.15);
+}
+
+
+.line-toggle-btn:not(.line-hidden),
+body.fullscreen-mode #fullscreen-toggle,
+#crosshair-toggle.locked-on,
+#zoom-toggle.active {
+    background: var(--color-brand-light);
+    color: var(--color-brand-hover);
+    opacity: 1;
+}
+
+#counter-overlay {
+    transition: opacity 150ms ease-in, transform 220ms ease, visibility 0s;
+}
+
+body.fullscreen-mode #counter-overlay {
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: opacity 150ms ease-in, transform 220ms ease, visibility 0s 220ms;
+}
+
+#chart-area.chart-resizing {
+    transition: margin-left 220ms ease, width 220ms ease;
+}
+
+body.fullscreen-mode #chart-area {
+    margin-left: 0 !important;
+    width: 100vw !important;
+}
+
+body.fullscreen-mode #menu-hint {
+    display: none !important;
+}
+
+/* Pan slider styling - hidden by default, visible on hover */
+#pan-slider-container {
+    position: absolute;
+    top: -5px;
+    left: 50%;
+    transform: translateX(-50%);
+    opacity: 0;
+    transition: opacity 0.2s ease-in-out;
+    padding: 20px 0;
+    z-index: 100;
+}
+
+#pan-slider-container:hover,
+#pan-slider-container.active,
+#pan-slider-container.peek {
+    opacity: 1;
+}
+
+#pan-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 8px;
+    border-radius: 4px;
+    background: #d1d5db;
+    outline: none;
+}
+
+#pan-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--color-brand);
+    cursor: pointer;
+    border: 2px solid white;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    transition: transform 0.1s;
+}
+
+#pan-slider::-webkit-slider-thumb:hover {
+    transform: scale(1.15);
+}
+
+#pan-slider::-webkit-slider-thumb:active {
+    transform: scale(0.95);
+}
+
+#pan-slider::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--color-brand);
+    cursor: pointer;
+    border: 2px solid white;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+}
+
+{% endblock %}
+
+{% block content %}
+    <!-- Host origins allowed to postMessage into this iframe; the CSP allows no inline scripts. -->
+    <div id="embed-config" data-allowed-origins="{{ embed_allowed_origins | join(',') }}" style="display: none;"></div>
+
+    <!-- Chart area wrapper - shifts right on desktop for menu -->
+    <div id="chart-area">
+        <div id="chart-toolbar">
+            <button id="fullscreen-toggle" class="btn-icon" data-icon="fullscreenExpand" title="Toggle fullscreen (Shift+F)"></button>
+            <button id="crosshair-toggle" class="btn-icon" data-icon="crosshair" title="Show crosshair when hovering over the chart. Keyboard shortcut: Hold down Shift while moving the mouse."></button>
+            <button id="zoom-toggle" class="btn-icon" data-icon="zoom" title="Enable chart zoom, then click in the chart to zoom to 200%, click again to exit. Move the mouse to pan while zoomed."></button>
+            <button id="toggle-grid"       class="line-toggle-btn btn-icon"></button>
+            <div class="chart-toolbar-divider"></div>
+            <div id="line-toggle-column">
+                <button id="toggle-aim"        class="line-toggle-btn btn-icon"></button>
+                <button id="toggle-phase"      class="line-toggle-btn btn-icon"></button>
+                <button id="toggle-trendlines" class="line-toggle-btn btn-icon"></button>
+                <button id="toggle-trend-labels" class="line-toggle-btn btn-icon" aria-label="Trend rate labels switch"></button>
+                <button id="toggle-legend"     class="line-toggle-btn btn-icon"></button>
+                <button id="toggle-fan"        class="line-toggle-btn btn-icon"></button>
+            </div>
+        </div>
+        <!-- Pan slider - horizontally centered above chart, visible on hover -->
+        <div id="pan-slider-container">
+            <input type="range" id="pan-slider" class="w-[600px] h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+        </div>
+        <!-- Chart container: holds the chart -->
+        <div id="chart-scroll">
+            <div id="chart-container">
+                <div id="chart" style="position: relative;">
+                    <div id="custom-legend" style="display: none;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Menu hint tooltip -->
+    <div id="menu-hint" style="
+        position: fixed;
+        bottom: 10vh;
+        left: 50%;
+        transform: translateX(-50%);
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        opacity: 0;
+        transition: opacity 0.3s;
+        z-index: 9999;
+    ">
+        <div style="
+            margin-top: 8px;
+            background-color: white;
+            border: 2px solid black;
+            border-radius: 6px;
+            padding: 8px 16px;
+            font-size: 13px;
+            color: #374151;
+            font-weight: 600;
+            white-space: nowrap;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        " id="menu-hint-text"></div>
+    </div>
+
+    <!-- Menu overlay -->
+    {% include 'SCC/menu/menu.html' %}
+
+    <!-- Import from Spreadsheet Modal (page-level so fixed positioning works correctly) -->
+    <div id="import-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-[9999]">
+        <div class="modal-shell mx-4 p-0 max-w-[580px] h-[75vh] overflow-hidden">
+            <div class="modal-header mb-0 px-6 pt-6 pb-2">
+                <h3 id="import-modal-title" class="modal-title">Import from spreadsheet</h3>
+                <button type="button" id="import-modal-close-btn" class="btn-icon modal-close" title="Close" aria-label="Close">
+                    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M15 5L5 15M5 5L15 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                </button>
+            </div>
+            <div class="flex-1 flex flex-col min-h-0 px-4 pb-4">
+                {% include 'SCC/menu/import_tab.html' %}
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block version_badge %}{% endblock %}
+
+{% block scripts %}
+    <script type="module" src="{{ url_for('static', filename='SCC/embed/postMessageBridge.js') }}"></script>
+{% endblock %}

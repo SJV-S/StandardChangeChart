@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+.venv/
+ENV/
+*.egg-info/
+dist/
+build/
+!scripts/build/
+scripts/build/**
+!scripts/build/Tailwind/
+!scripts/build/Tailwind/tailwind.config.js
+!scripts/build/Tailwind/input.css
+!scripts/build/Tailwind/build.sh
+
+# IDE
+.idea/
+*.swp
+*.swo
+.vscode/
+.claude/
+
+# Environment
+.env
+.env.local
+*.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project specific
+instance/
+*.log
+scripts/build/Tailwind/tailwindcss
+
+# Database files
+scc_charts.db
+
+# Node modules
+node_modules/
+
+# PDFs are reference and reporting material, never repo content — research
+# papers, generated reports, exported docs. No PDF has ever belonged in here.
+*.pdf
+
+# Loose working files at the repo root
+tests/

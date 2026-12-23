@@ -1,0 +1,28 @@
+{
+  "appVersion": "0.13.1",
+  "currentVersion": 34,
+  "entry": "/static/SCC/import/jsonBackwardsCompatibility.js",
+  "review": "Read all five complete modules before execution. Migration functions only transform their chart argument. No filesystem, network, dynamic imports, eval, credential access or key use. rowIds.js uses crypto.getRandomValues for the IDs the move to pieces gives each row. config.js defines an unused isMobile function referencing window; countSeries.js defines an unused randomUUID helper. Neither is called by migrateChart or migratePieces. Preserve these upstream modules unmodified. Diff and review changed hashes before approving replacements.",
+  "modules": [
+    {
+      "path": "/static/SCC/import/jsonBackwardsCompatibility.js",
+      "sha256": "0fbbd86c5439264d94cdf312d8a5cb5a1420ad5cb0ca057f6ec623ca10d26d07"
+    },
+    {
+      "path": "/static/SCC/config.js",
+      "sha256": "658e412bec296c2f0264070bbbe1c34a148d179e389241dc714b3bbb383815c6"
+    },
+    {
+      "path": "/static/SCC/series/countSeries.js",
+      "sha256": "1706c8d0a77fc81211de638e0d423ff1bfdb345b14bebf41838605b8d26f0065"
+    },
+    {
+      "path": "/static/SCC/series/rowIds.js",
+      "sha256": "2214b8298703855d95f204b73939b6b147c56933c7a562b2c2f5ae7b4c9891a7"
+    },
+    {
+      "path": "/static/SCC/storage/pieces.js",
+      "sha256": "2076bb88cd5bf45059797e3f3a1f01ddcd71c9cc1851b46e59395a987de2ffd4"
+    }
+  ]
+}

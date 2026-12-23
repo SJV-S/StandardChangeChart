@@ -1,0 +1,28 @@
+{
+    "id": "/phone",
+    "name": "Standard Change Chart",
+    "short_name": "SCC",
+    "start_url": "/phone",
+    "scope": "/phone",
+    "display": "standalone",
+    "background_color": "#ffffff",
+    "theme_color": "#0891b2",
+    "icons": [
+        {
+            "src": "/static/SCC/icons/icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "/static/SCC/icons/icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "/static/SCC/icons/icon-phone-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}

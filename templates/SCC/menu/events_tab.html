@@ -1,0 +1,82 @@
+<div class="chart-menu-tab-inner flex flex-col h-full">
+    <div class="chart-menu-icon-group">
+        <div class="chart-menu-icon-category">
+            <h2>Label above line <span data-icon="helpCircle" data-tooltip='Mark changes on specific dates that might explain new results. Two orientations are available. "TEXT" shows where you will be able to add a note.'></span></h2>
+            <button type="button" class="chart-menu-icon-btn" data-action="phase-text-top" data-icon="phaseTextTop" title="Add event marker, label above"></button>
+        </div>
+        <div class="chart-menu-icon-category">
+            <h2>Label below line</h2>
+            <button type="button" class="chart-menu-icon-btn" data-action="phase-text-bottom" data-icon="phaseTextBottom" title="Add event marker, label below"></button>
+        </div>
+        <div class="chart-menu-icon-category">
+            <h2>Date range <span data-icon="helpCircle" data-tooltip="Shade the dates of something that lasted, such as a holiday or an illness. Drag across the dates on the chart."></span></h2>
+            <button type="button" class="chart-menu-icon-btn" data-action="phase-range" data-icon="phaseRange" title="Shade a range of dates"></button>
+        </div>
+    </div>
+
+    <details id="phase-list-details" class="group mt-3 pt-3 border-t border-gray-200">
+        <summary class="list-heading">
+            <svg class="w-3 h-3 transition-transform group-open:rotate-90" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M4 2L8 6L4 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Existing markers</span>
+            <span data-icon="helpCircle" data-tooltip="List of added markers. Click on a marker row to see it flash red on the chart. Hover with the mouse on a marker row for remove and edit options."></span>
+        </summary>
+        <div id="phase-line-list" class="mt-2 max-h-64 overflow-y-auto divide-y divide-gray-100"></div>
+    </details>
+
+    <div class="advanced-section mt-3 pt-3 border-t border-gray-200">
+
+        <details id="phase-advanced-details" class="group">
+            <summary class="list-heading">
+                <svg class="w-3 h-3 transition-transform group-open:rotate-90" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M4 2L8 6L4 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span>Advanced</span>
+            </summary>
+            <div class="pt-3 space-y-4">
+
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="panel-label">Dash style</label>
+                        <select id="phase-dash" class="select w-full">
+                            <option value="solid">Solid</option>
+                            <option value="dash">Dash</option>
+                            <option value="dot">Dot</option>
+                            <option value="dashdot">Dash-Dot</option>
+                            <option value="longdash">Long Dash</option>
+                            <option value="longdashdot">Long Dash-Dot</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="panel-label">Width</label>
+                        <div class="field-unit">
+                            <input type="number" id="phase-width" min="0.5" max="8" step="0.5" class="field">
+                            <span class="field-unit-label">px</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="panel-label">Color</label>
+                    <input type="color" id="phase-color" class="swatch-btn" data-swatch-name>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="panel-label">Label color</label>
+                        <input type="color" id="phase-font-color" class="swatch-btn" data-swatch-name>
+                    </div>
+                    <div>
+                        <label class="panel-label">Label size</label>
+                        <div class="field-unit">
+                            <input type="number" id="phase-font-size" min="6" max="24" step="1" class="field">
+                            <span class="field-unit-label">px</span>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </details>
+    </div>
+</div>

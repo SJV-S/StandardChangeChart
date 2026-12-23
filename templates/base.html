@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src * data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta name="theme-color" content="#0891b2">
+    {% block viewport %}{% endblock %}
+    <title>{% block title %}{{ app_name }}{% endblock %}</title>
+    <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/x-icon">
+    {% block manifest %}<link rel="manifest" href="{{ url_for('static', filename='SCC/manifest.json') }}">{% endblock %}
+    <link href="{{ url_for('static', filename='SCC/css/fonts.css') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='SCC/css/tailwind.css') }}" rel="stylesheet">
+    {% block head_scripts %}{% endblock %}
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            font-family: "Open Sans", sans-serif;
+            /* Explicit, not relying on the browser's implicit white Canvas
+               default — a host embedding this page in an iframe (e.g. one with
+               its own grey/dark page background) can otherwise show its own
+               background through any part of this page that isn't fully
+               covered by rendered content. */
+            background-color: #ffffff;
+        }
+        input:focus {
+            border-color: var(--color-brand) !important;
+        }
+        .page-fade {
+            opacity: 0;
+            transition: opacity 150ms ease-in;
+        }
+        .page-fade.visible {
+            opacity: 1;
+        }
+        {% block base_style %}{% endblock %}
+    </style>
+    {% block extra_style %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+    {% block content %}{% endblock %}
+    {% block version_badge %}
+    <div class="fixed bottom-1 right-2 z-50 text-xs text-gray-500 pointer-events-none select-none">v{{ app_version }}</div>
+    {% endblock %}
+    {% block scripts %}{% endblock %}
+    <script type="module" src="{{ url_for('static', filename='Server/appUpdate.js') }}"></script>
+    <script type="module" src="{{ url_for('static', filename='Server/onlineStatus.js') }}"></script>
+    <script src="{{ url_for('static', filename='SCC/pageFade.js') }}"></script>
+</body>
+</html>

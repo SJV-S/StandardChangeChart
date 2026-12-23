@@ -1,0 +1,113 @@
+<div class="chart-menu-tab-inner">
+    <div class="flex flex-col gap-4">
+        <div>
+            <label class="panel-label" for="chart-name">Chart Name</label>
+            <input type="text" id="chart-name" placeholder="Unnamed" maxlength="100" class="field w-full">
+        </div>
+
+        <div id="chart-type-section">
+            <label class="panel-label" for="chart-type-select">Chart Type</label>
+            <select id="chart-type-select" class="select w-full">
+                <option value="Daily">Daily</option>
+                <option value="Weekly">Weekly</option>
+                <option value="Monthly">Monthly</option>
+                <option value="Yearly">Yearly</option>
+                <!-- Minute/Intraday are experimental - hidden from switching for everyone for now -->
+                <option value="MinuteXUnit" style="display: none;">Minute</option>
+                <option value="Intraday" style="display: none;">Intraday</option>
+            </select>
+        </div>
+
+        <div>
+            <label class="panel-label" for="start-date-btn">Start Date</label>
+            <button type="button" id="start-date-btn" class="field w-full flex items-center justify-between gap-2 cursor-pointer hover:border-gray-500">
+                <span id="start-date-value" class="truncate"></span>
+                <svg class="shrink-0 text-gray-500" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4.5" width="14" height="12.5" rx="1.5"/>
+                    <path d="M3 8.5h14M7 2.5v4M13 2.5v4"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <div class="mt-3 pt-3 border-t border-gray-200 flex flex-col gap-4">
+        <div id="silo-length-section">
+            <label class="panel-label" for="silo-length-select">Silo Length <span data-icon="helpCircle" data-tooltip="Divide the chart into equal silos, each with its own start date. To name one, click its label in the chart."></span></label>
+            <select id="silo-length-select" class="select w-full">
+                <!-- Options are the chart type's legal silo lengths, filled by siloControls.js -->
+            </select>
+        </div>
+
+        <div id="bin-day-section">
+            <label class="panel-label" for="bin-day-select">Week Starts On</label>
+            <select id="bin-day-select" class="select w-full">
+                <option value="0">Sunday</option>
+                <option value="1">Monday</option>
+                <option value="2">Tuesday</option>
+                <option value="3">Wednesday</option>
+                <option value="4">Thursday</option>
+                <option value="5">Friday</option>
+                <option value="6">Saturday</option>
+            </select>
+        </div>
+
+        <button type="button" id="change-dimensions-btn" class="w-full btn btn-secondary">
+            Change Dimensions
+        </button>
+    </div>
+
+    <div class="mt-3 pt-3 border-t border-gray-200 flex flex-col gap-4">
+        <details id="grid-advanced-details" class="group advanced-section">
+            <summary class="list-heading">
+                <svg class="w-3 h-3 transition-transform group-open:rotate-90" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M4 2L8 6L4 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span>Grid</span>
+            </summary>
+            <div class="flex items-center justify-between gap-3 mt-4">
+                <label class="text-[13px] text-gray-700">Date Lines</label>
+                <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                    <input type="checkbox" id="grid-date-lines-toggle" class="sr-only peer" checked>
+                    <div class="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand"></div>
+                </label>
+            </div>
+            <div class="flex items-center justify-between gap-3 mt-4">
+                <label class="text-[13px] text-gray-700">Count Lines</label>
+                <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                    <input type="checkbox" id="grid-count-lines-toggle" class="sr-only peer" checked>
+                    <div class="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand"></div>
+                </label>
+            </div>
+            <div class="flex items-center justify-between gap-3 mt-4">
+                <label class="text-[13px] text-gray-700">Minor Grid</label>
+                <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                    <input type="checkbox" id="grid-minor-toggle" class="sr-only peer" checked>
+                    <div class="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand"></div>
+                </label>
+            </div>
+        </details>
+
+        <div class="flex items-center justify-between gap-3 advanced-section">
+            <label class="text-[13px] text-gray-700">Place Zeros Below Floor</label>
+            <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                <input type="checkbox" id="place-zeros-below-floor-toggle" class="sr-only peer" checked>
+                <div class="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand"></div>
+            </label>
+        </div>
+
+        <div id="silo-mode-section" class="flex items-center justify-between gap-3">
+            <label class="text-[13px] text-gray-700">Show as Data Distribution <span data-icon="helpCircle" data-tooltip="Lay the same data out as a distribution instead of a time series."></span></label>
+            <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                <input type="checkbox" id="silo-mode-toggle" class="sr-only peer">
+                <div class="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand"></div>
+            </label>
+        </div>
+    </div>
+
+    <div class="mt-3 pt-3 border-t border-gray-200">
+        <button type="button" id="reset-settings-btn" class="w-full btn btn-quiet">
+            Reset to Defaults
+        </button>
+    </div>
+
+</div>

@@ -1,0 +1,240 @@
+<div class="series-tab-layout">
+    <!-- Flat series nav - one row per series+aggregation combo -->
+    <div class="series-subtabs" id="series-tab-container">
+        <!-- Add new data series button -->
+        <button class="series-row add-series-btn" data-action="add-count-series" data-source="style-series" title="Add new data series">
+            <span class="series-name">Add Series</span>
+            <span class="series-icon">
+                <svg class="plus-icon always-visible" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            </span>
+        </button>
+
+        <!-- Flat rows are rendered dynamically by traceStyles.js -->
+        <div id="series-flat-list"></div>
+
+        <div class="advanced-section mx-3 mt-3 pt-3 border-t border-gray-200">
+            <details id="series-advanced-details" class="group">
+                <summary class="list-heading">
+                    <svg class="w-3 h-3 transition-transform group-open:rotate-90" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M4 2L8 6L4 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <span>Advanced</span>
+                </summary>
+                <div id="series-advanced-list" class="pt-2"></div>
+            </details>
+        </div>
+    </div>
+
+    <div id="series-editor-modal" class="fixed inset-0 bg-black/50 justify-center items-center z-[10000]" style="display: none;">
+        <div class="series-editor modal-shell" role="dialog" aria-modal="true" aria-labelledby="series-editor-title">
+            <div class="modal-header items-center">
+                <span id="series-config-preview" class="shrink-0 empty:hidden"></span>
+                <h3 id="series-editor-title" class="modal-title flex-1 min-w-0 truncate"></h3>
+                <button id="series-editor-close" title="Close" aria-label="Close" class="btn-icon modal-close mt-0">
+                    <svg class="series-editor-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+
+            <div id="add-agg-panel" class="series-config-panel" style="display: none;">
+                <div class="series-editor-row">
+                    <label for="heading-series-name" class="series-editor-label">Name</label>
+                    <input type="text" id="heading-series-name" maxlength="40" class="field flex-1">
+                </div>
+            </div>
+
+            <div id="all-series-agg-panel" class="series-config-panel" style="display: none;">
+                <div class="space-y-3">
+                    <div>
+                        <label data-agg-label="on-x" class="block text-sm font-semibold text-gray-600 mb-1">For each position</label>
+                        <select id="all-on-x-agg-select" class="select w-full"></select>
+                    </div>
+                    <div id="all-across-x-agg-row" style="display: none;">
+                        <label data-agg-label="across-x" class="block text-sm font-semibold text-gray-600 mb-1">Across positions</label>
+                        <select id="all-across-x-agg-select" class="select w-full"></select>
+                    </div>
+                    <div id="all-window-size-row" style="display: none;">
+                        <label class="block text-sm font-semibold text-gray-600 mb-1">Window Size</label>
+                        <input type="number" id="all-window-size-input" class="field w-full" min="2" value="7">
+                    </div>
+                    <div id="all-percentile-band-row" style="display: none;">
+                        <label class="block text-sm font-semibold text-gray-600 mb-1">Percentile Bounds</label>
+                        <div class="flex items-center gap-2">
+                            <input type="number" id="all-percentile-band-lower" aria-label="Lower percentile" class="field w-full" min="0" max="49" value="5">
+                            <span class="text-sm text-gray-500">to</span>
+                            <input type="number" id="all-percentile-band-upper" aria-label="Upper percentile" class="field w-full" min="51" max="100" value="95">
+                        </div>
+                    </div>
+                    <div id="all-error-bars-row">
+                        <label for="all-error-bars-select" class="block text-sm font-semibold text-gray-600 mb-1">Error bars</label>
+                        <select id="all-error-bars-select" class="select w-full"></select>
+                        <p id="all-error-bars-hint" class="text-xs text-gray-500 mt-1 mb-0" style="display: none;"></p>
+                    </div>
+                    <div id="all-error-bar-percentiles-row" style="display: none;">
+                        <label class="block text-sm font-semibold text-gray-600 mb-1">Error bar percentiles</label>
+                        <div class="flex items-center gap-2">
+                            <input type="number" id="all-error-bar-lower" aria-label="Lower error bar percentile" class="field w-full" min="0" max="49" value="25">
+                            <span class="text-sm text-gray-500">to</span>
+                            <input type="number" id="all-error-bar-upper" aria-label="Upper error bar percentile" class="field w-full" min="51" max="100" value="75">
+                        </div>
+                    </div>
+                </div>
+
+                <hr class="border-gray-200 my-5">
+
+                <label class="flex items-center gap-2 text-sm font-semibold text-gray-600 mb-3 cursor-pointer">
+                    <input type="checkbox" id="all-series-apply-all" aria-label="Apply to all" class="w-4 h-4 shrink-0 cursor-pointer">
+                    Apply to all
+                </label>
+                <div id="all-series-checklist" class="space-y-2 pl-4"></div>
+
+                <div class="modal-footer">
+                    <button type="button" id="all-series-cancel" class="btn btn-secondary">Cancel</button>
+                    <button type="button" id="all-series-apply" class="btn btn-primary">Apply</button>
+                </div>
+            </div>
+
+            <div id="calculated-new-panel" class="series-config-panel" style="display: none;">
+                <div class="space-y-3">
+                    <p class="text-xs text-gray-500 mt-0 mb-0">A new series worked out from two rows each time the chart is drawn. Nothing is stored as entries.</p>
+                    <div class="grid grid-cols-[1fr_3.5rem_1fr] gap-2">
+                        <select id="calculated-new-left" aria-label="First row" class="select w-full"></select>
+                        <select id="calculated-new-op" aria-label="Operation" class="select w-full"></select>
+                        <select id="calculated-new-right" aria-label="Second row" class="select w-full"></select>
+                    </div>
+                    <div>
+                        <label for="calculated-new-across" data-agg-label="across-x" class="block text-sm font-semibold text-gray-600 mb-1">Across positions</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <select id="calculated-new-across" class="select w-full"></select>
+                            <div id="calculated-new-window-row" class="field-unit" style="display: none;">
+                                <input type="number" id="calculated-new-window" aria-label="Window" min="2" max="1000" value="12" class="field">
+                                <span id="calculated-new-window-unit" class="field-unit-label"></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="calculated-new-name" class="block text-sm font-semibold text-gray-600 mb-1">Name</label>
+                        <input type="text" id="calculated-new-name" maxlength="40" class="field w-full">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" id="calculated-cancel" class="btn btn-secondary">Cancel</button>
+                    <button type="button" id="calculated-create" class="btn btn-primary">Create</button>
+                </div>
+            </div>
+
+            <div id="series-config-panel" class="series-config-panel">
+                <div id="basic-series-controls" class="series-editor-row">
+                    <label for="basic-series-name" class="series-editor-label">Name</label>
+                    <input type="text" id="basic-series-name" maxlength="40" class="field col-span-3">
+                </div>
+
+                <div id="calculated-recipe-row" class="series-editor-row" style="display: none;">
+                    <span class="series-editor-label">Calculated</span>
+                    <div class="col-span-3 grid grid-cols-[1fr_3.5rem_1fr] gap-2 min-w-0">
+                        <select id="calculated-left" aria-label="First row" title="The series this one belongs to. For another, make a new calculated series." class="select w-full" disabled></select>
+                        <select id="calculated-op" aria-label="Operation" class="select w-full"></select>
+                        <select id="calculated-right" aria-label="Second row" class="select w-full"></select>
+                    </div>
+                </div>
+                <div id="calculated-across-row" class="series-editor-row" style="display: none;">
+                    <label for="calculated-across" class="series-editor-label leading-tight" data-agg-label="across-x">Across months</label>
+                    <div class="col-start-2 min-w-0">
+                        <select id="calculated-across" class="select w-full"></select>
+                    </div>
+                    <div id="calculated-window-row" class="col-start-3 col-span-2 field-unit">
+                        <input type="number" id="calculated-window" aria-label="Window" title="Window" class="field" min="2" max="1000">
+                        <span id="calculated-window-unit" class="field-unit-label">months</span>
+                    </div>
+                </div>
+
+                <div id="agg-config-form">
+                    <div class="series-editor-row">
+                        <span class="series-editor-label">Line</span>
+                        <div class="col-start-2 min-w-0">
+                            <select id="config-line-dash" aria-label="Line style" title="Line style" class="select w-full">
+                                <option value="none">No line</option>
+                                <option value="solid">Solid</option>
+                                <option value="dash">Dash</option>
+                                <option value="dot">Dot</option>
+                                <option value="longdash">Long Dash</option>
+                                <option value="dashdot">Dash Dot</option>
+                                <option value="longdashdot">Long Dash Dot</option>
+                            </select>
+                        </div>
+                        <div id="line-width-row" class="col-start-3 field-unit">
+                            <input type="number" id="config-line-width" aria-label="Line width" title="Line width" class="field" step="0.1" min="0" max="10">
+                            <span class="field-unit-label">px</span>
+                        </div>
+                        <div class="col-start-4">
+                            <input type="color" id="config-line-color" aria-label="Line color" title="Line color" class="series-editor-color">
+                        </div>
+                    </div>
+
+                    <div class="series-editor-row">
+                        <span id="config-marker-label" class="series-editor-label">Marker</span>
+                        <div id="marker-symbol-row" class="col-start-2 min-w-0">
+                            <!-- Symbol options are appended from MARKER_SYMBOL_OPTIONS by traceStyles.js -->
+                            <select id="config-marker-symbol" aria-label="Marker symbol" title="Marker symbol" class="select w-full">
+                                <option value="none">No symbol</option>
+                            </select>
+                        </div>
+                        <div id="marker-size-row" class="col-start-3 field-unit">
+                            <input type="number" id="config-marker-size" aria-label="Marker size" title="Marker size" class="field" min="1" max="100">
+                            <span class="field-unit-label">px</span>
+                        </div>
+                        <div id="marker-color-row" class="col-start-4">
+                            <input type="color" id="config-marker-color" aria-label="Marker color" title="Marker color" class="series-editor-color">
+                        </div>
+                    </div>
+                    <div id="marker-edge-color-row" class="series-editor-row">
+                        <span class="series-editor-label">Marker edge</span>
+                        <div class="col-start-2">
+                            <input type="color" id="config-marker-edge-color" aria-label="Marker edge color" title="Marker edge color" class="series-editor-color">
+                        </div>
+                    </div>
+
+                    <div id="config-candle-colors-row" class="series-editor-row" style="display: none;">
+                        <span class="series-editor-label">Candles</span>
+                        <div class="col-span-3 flex items-center gap-2">
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="config-candle-colors" class="sr-only peer" aria-label="Red/green candles">
+                                <div class="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand"></div>
+                            </label>
+                            <span id="config-candle-red-green-label" class="text-sm text-gray-600">Red/green</span>
+                        </div>
+                    </div>
+
+                    <div id="config-error-bars-row" class="series-editor-row">
+                        <label for="config-error-bars" class="series-editor-label leading-tight">Error bars</label>
+                        <div class="col-start-2 min-w-0">
+                            <select id="config-error-bars" class="select w-full"></select>
+                        </div>
+                        <div id="config-error-bar-cap-row" class="col-start-3 field-unit">
+                            <input type="number" id="config-error-bar-cap" aria-label="Cap width" title="Cap width" class="field" min="0" max="100">
+                            <span class="field-unit-label">px</span>
+                        </div>
+                    </div>
+                    <div id="config-error-bar-percentiles-row" class="series-editor-row" style="display: none;">
+                        <div class="col-start-2 col-span-2 flex items-center gap-2">
+                            <input type="number" id="config-error-bar-lower" aria-label="Lower error bar percentile" title="Lower percentile" class="field series-editor-number" min="0" max="49">
+                            <span class="text-sm text-gray-500">to</span>
+                            <input type="number" id="config-error-bar-upper" aria-label="Upper error bar percentile" title="Upper percentile" class="field series-editor-number" min="51" max="100">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="series-editor-row">
+                    <label for="config-series-notes" class="series-editor-label">Notes</label>
+                    <textarea id="config-series-notes" rows="3" placeholder="Add notes about this series..." class="field col-span-3 resize-y"></textarea>
+                </div>
+            </div>
+
+            <div id="series-editor-footer" class="modal-footer">
+                <button id="series-editor-delete" class="btn btn-danger modal-footer-start" style="display: none;">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/></svg>
+                    <span id="series-editor-delete-label"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

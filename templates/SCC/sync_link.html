@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block title %}Connect this device{% endblock %}
+
+{% block head_scripts %}<script src="{{ url_for('static', filename='SCC/phoneRedirect.js') }}"></script>{% endblock %}
+
+{% block base_style %}
+html, body {
+    height: 100%;
+}
+{% endblock %}
+
+{% block body_class %}bg-white min-h-screen{% endblock %}
+
+{% block content %}
+<header class="border-b border-gray-200 bg-white">
+    <div class="max-w-md mx-auto px-6 py-4 flex items-center justify-center">
+        <h1 class="text-xl font-semibold text-gray-700">Connect this device</h1>
+    </div>
+</header>
+
+<main class="page-fade max-w-md mx-auto px-6 py-12">
+    <!-- Loading state -->
+    <div id="link-loading" class="text-center">
+        <div class="w-10 h-10 mx-auto mb-4 border-4 border-gray-200 border-t-brand rounded-full animate-spin"></div>
+        <p class="text-gray-600">Looking up your accounts...</p>
+    </div>
+
+    <!-- Error state -->
+    <div id="link-error" class="hidden text-center">
+        <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-red-100 flex items-center justify-center">
+            <svg class="w-8 h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+        </div>
+        <p id="link-error-msg" class="text-gray-700 mb-6"></p>
+        <a href="{{ url_for('index') }}" class="btn btn-primary">
+            Go to Charts
+        </a>
+    </div>
+
+    <!-- Confirmation -->
+    <div id="link-confirm" class="hidden text-center">
+        <canvas id="confirm-lifehash" class="block w-32 h-32 mx-auto rounded-full [image-rendering:pixelated]"></canvas>
+        <p id="confirm-name" class="mt-4 text-xl font-semibold text-gray-700 break-words"></p>
+        <p class="mt-1 text-gray-600">Is this you?</p>
+        <p id="confirm-others" class="hidden mt-3 text-sm text-gray-600 break-words"></p>
+        <div class="flex gap-3 mt-8">
+            <a href="{{ url_for('index') }}" class="flex-1 btn btn-secondary">
+                No
+            </a>
+            <button id="confirm-btn" class="flex-1 btn btn-primary">
+                Yes, connect
+            </button>
+        </div>
+    </div>
+
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script type="module" src="{{ url_for('static', filename='Server/syncLinkFlow.js') }}"></script>
+{% endblock %}
