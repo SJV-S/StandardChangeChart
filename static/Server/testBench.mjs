@@ -137,6 +137,7 @@ export class Browser {
             window: { addEventListener() {}, innerWidth: 1280 }, document: { addEventListener() {}, visibilityState: 'visible' }, sessionStorage: new Map(),
             fetch: (url, options) => server(this).fetch(this, url, options),
         });
+        vm.runInContext('delete Map.groupBy; delete Object.groupBy;', this.context);
         this.modules = new Map();
         this.init = await this.load('static/Server/init.js');
         const accounts = await this.init.openIdentityDb();
@@ -183,7 +184,7 @@ export class Browser {
         'static/lib/idb.js': () => ({ openDB: this.openDB }),
         'static/SCC/ui/toaster.js': () => ({ createToast: options => { this.toasts.push(options.message); return { remove() {} }; }, createConfirmToast: () => {} }),
         'static/SCC/engine/liveChart.js': () => ({ getEngine: () => null }),
-        'static/Server/identitySocket.js': () => ({ connectIdentity() {}, disconnectIdentity() {}, connectedUserIds: () => [], isAnySocketLive: () => false }),
+        'static/Server/identitySocket.js': () => ({ connectIdentity: (_, callback) => { this.hear = callback; }, disconnectIdentity() {}, connectedUserIds: () => [], isAnySocketLive: () => false }),
     };
 
     async load(file) {

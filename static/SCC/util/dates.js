@@ -19,9 +19,9 @@
  * decade. MinuteXUnit and Intraday keep the exact stored moment.
  */
 
-import { DEFAULT_BIN_DAY } from '../config.js';
+import { CHART_TYPE_CONFIG, DEFAULT_BIN_DAY } from '../config.js';
 import {
-    resolveSilo, siloIdForX, getSiloCount, findSiloRecord,
+    resolveSilo, resolveSilos, siloIdForX, getSiloCount, findSiloRecord,
     setSiloStartDate, ensureSiloRecords, isXInSilo, siloUsableRange, siloIdOf,
     isDistributionMode
 } from './silos.js';
@@ -306,6 +306,90 @@ function ensureSiloStartDates(state) {
         wrote = true;
     }
     return wrote;
+}
+
+/**
+ * @param {object} state
+ * @param {number} time Unix seconds
+ * @param {number} siloId
+ * @returns {boolean} whether the chart has a column for it
+ */
+function isOnChart(state, time, siloId) {
+    const silo = resolveSilo(state, siloId);
+    if (!silo?.startDate || isDistributionMode(state)) return true;
+    return isXInSilo(dateToXPosition(state, timestampDates(state, [time])[0], silo), silo);
+}
+
+/**
+ * @param {object} state
+ * @param {(x: number, silo: object, date: Date) => boolean} [isOn]
+ * @returns {Map<number, Date[]>} by silo
+ */
+function datesOnChart(state, isOn = isXInSilo) {
+    const { xValues, siloIds } = state.series;
+    const bySilo = new Map();
+    if (!state.hasTimestamps || !xValues?.length) return bySilo;
+    timestampDates(state, xValues).forEach((date, i) => {
+        const siloId = siloIdOf(siloIds?.[i]);
+        const silo = resolveSilo(state, siloId);
+        if (!silo || !isOn(dateToXPosition(state, date, silo), silo, date)) return;
+        if (!bySilo.has(siloId)) bySilo.set(siloId, []);
+        bySilo.get(siloId).push(date);
+    });
+    return bySilo;
+}
+
+/**
+ * Move the start date of each silo that shows more of these dates from the first of them on.
+ * @param {object} state
+ * @param {Map<number, Date[]>} datesBySilo
+ */
+function moveStartToShow(state, datesBySilo) {
+    for (const [siloId, dates] of datesBySilo) {
+        const silo = resolveSilo(state, siloId);
+        if (!silo) continue;
+        const shownFrom = origin => dates.filter(date => isXInSilo(dateToXPosition(state, date, origin), origin)).length;
+        const shown = shownFrom(silo);
+        if (shown === dates.length) continue;
+        const startDate = alignStartDate(state, dates.reduce((first, date) => (date < first ? date : first)));
+        if (shownFrom({ ...silo, startDate }) > shown) setSiloStartDate(state, siloId, startDate);
+    }
+}
+
+/**
+ * For a chart from an app that drew entries on the first column too: show everything from its start date on.
+ * @param {object} state
+ */
+function showFromStartDate(state) {
+    moveStartToShow(state, datesOnChart(state, (x, silo, date) => {
+        const stored = findSiloRecord(state, silo.id)?.startDate;
+        return x < silo.endX && (x >= silo.startX || (!!stored && date >= parseLocalDate(stored)));
+    }));
+}
+
+/**
+ * @param {object} state
+ * @param {string} newType
+ */
+function changeChartType(state, newType) {
+    const before = datesOnChart(state);
+    state.chartType = newType;
+    state.chartCapacity = CHART_TYPE_CONFIG[newType]?.capacity || 280;
+    state.chartWindow = state.chartCapacity / 2;
+    moveStartToShow(state, before);
+}
+
+/**
+ * @param {object} state
+ * @param {number} newBinDay
+ */
+function changeBinDay(state, newBinDay) {
+    const before = datesOnChart(state);
+    state.binDay = newBinDay;
+    for (const silo of resolveSilos(state)) {
+        if (silo?.startDate) setSiloStartDate(state, silo.id, userToInternalDate(state, internalToUserDate(silo.startDate, state.chartType)));
+    }
+    moveStartToShow(state, before);
 }
 
 /**
@@ -850,6 +934,11 @@ export {
     getBinDay,
     alignStartDate,
     ensureSiloStartDates,
+    timestampDates,
+    isOnChart,
+    showFromStartDate,
+    changeChartType,
+    changeBinDay,
     ensureSiloOrigins,
     parseLocalDate,
     snapToChartBoundary,

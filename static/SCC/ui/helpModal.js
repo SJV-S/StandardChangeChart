@@ -33,8 +33,4 @@ export function initHelpModal() {
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && !overlay.classList.contains('hidden')) hide();
     });
-
-    // Downloading is the whole point of the modal — close it once the user has.
-    const downloadBtn = document.getElementById('help-download-btn');
-    if (downloadBtn) downloadBtn.addEventListener('click', hide);
 }

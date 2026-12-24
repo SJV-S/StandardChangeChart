@@ -181,10 +181,10 @@ class Owned:
         wraps = {team.id: {'key': team.state['key']['id'], 'wrapped': 'wrap'}}
         return self.push(state, self.key_message(state, wrapped=[], teams=wraps), self.full_head(state))
 
-    def pieces(self, author, data=b'pieces', **head):
+    def pieces(self, author, data=b'pieces', urgent=None, **head):
         entry = author.sealed({'type': 'pieces', 'group': self.id, 'chart': self.state['chart'], 'key': self.state['key']['id'],
                                'schema': SCHEMA, **head}, data)
-        result = author.push({'type': 'pieces', 'entry': entry})[0]
+        result = author.push({'type': 'pieces', 'entry': entry, **({} if urgent is None else {'urgent': urgent})})[0]
         self.last = max(self.last, result.get('id', 0))
         return result
 
@@ -265,6 +265,17 @@ class ChartGroups(GroupTestCase):
         rooms = {room for _, _, room in self.announced}
         self.assertEqual(rooms, {f'identity:{sha(person.key)}' for person in (self.ana, self.leo)})
         self.assertEqual(self.announced[-1][1]['groups'], [{'group': chart.id, 'gv': 2, 'last': 5, 'answers': 0}])
+
+    def test_only_an_urgent_entry_is_announced_as_urgent(self):
+        chart = self.chart(self.leo)
+        self.announced.clear()
+        self.status(chart.pieces(self.leo), 'ok')
+        self.assertNotIn('urgent', self.announced[-1][1]['groups'][0])
+        self.status(chart.pieces(self.leo, urgent='yes'), 'invalid')
+        self.status(chart.pieces(self.leo, urgent=True), 'ok')
+        urgent = {room: 'urgent' in body['groups'][0] for _, body, room in self.announced[-2:]}
+        self.assertEqual(urgent, {f'identity:{sha(self.ana.key)}': True, f'identity:{sha(self.leo.key)}': False})
+        self.assertNotIn('urgent', self.ana.index()[chart.id])
 
     def rooms(self):
         return {room for _, _, room in self.announced}

@@ -1,7 +1,7 @@
 ---
 name: scc-charts
 description: Read, create, edit and share charts on a hosted Standard Change Chart (SCC) server as the user's sub-identity, accept charts others share with it, and keep charts updated on a schedule.
-version: 2.6.4
+version: 2.6.8
 author: TC2
 license: AGPL-3.0-or-later
 platforms: [linux, macos]
@@ -102,7 +102,7 @@ The user may say folder, label, tag, group or category: all mean the labels in t
 - **Retries are safe.** `create` refuses a name that already exists, so a retried create can't make duplicates. `append` skips rows whose time is already on the chart, and sorts new ones in, also between older points. Several CSV rows at one new time are all kept.
 - **`append` only adds rows.** It never fills a blank or corrects a value at a time the chart already has; that takes a file edit (`references/editing-files.md`).
 - **On a minute chart every new row needs a `timing` value above 0** (minutes). Without it `create` and `append` add nothing, and `push` refuses the file.
-- **A chart the user made in the app has a start date.** Check `start` in `summary`: rows dated before it aren't on the chart. Neither are rows after its last column. The chart doesn't draw them, and `summary` and `add-cel` leave them out; `add-cel` says how many.
+- **A chart the user made in the app has a start date.** Check `start` in `summary`: rows dated before it aren't on the chart. Neither are rows after its last column. The chart doesn't draw them, and `summary` and `add-cel` leave them out; `add-cel` says how many. When a change leaves more rows outside the chart than before, `scc.py` warns with their number: tell the user.
 
 ## Dates
 
@@ -144,7 +144,7 @@ chart, group = scc.fresh_download(scc.load_identity(), "<output of `scc.py id`>"
 - Refer to charts by name. Never show chart UUIDs to the user.
 - Never print, cat, summarise or paste the identity file, the `cache/` folder beside it, or any key material.
 - Never delete and re-create a chart to change it. Deleting happens only on an explicit request (`references/setup-and-sharing.md`).
-- **Re-check `chartType` after every pull on a chart you maintain.** The user can change it in the app (Daily → Weekly), and a per-day series then quietly shows weekly sums; only `summary`'s type label tells. Ask if unsure whether they meant it. `set "<name>" chartType=<type>` changes it back and resets capacity, window and start.
+- **Re-check `chartType` after every pull on a chart you maintain.** The user can change it in the app (Daily → Weekly), and a per-day series then quietly shows weekly sums; only `summary`'s type label tells. Ask if unsure whether they meant it. `set "<name>" chartType=<type>` changes it back and resets capacity, window and the start of every silo; a value given in the same `set` (`start=…`) is kept.
 - **Every edit of your own:** pull the live chart (or use a command, which does) → change only what was asked → `push` → *Check a write*.
 - Old charts are converted by the app's own hash-pinned code (`references/migration-runner.md`). Never port it to Python, hand-edit `_schemaVersion`, or get around a changed hash or a `NewerSchemaError`.
 - Lines made in the app may be dated by a full ISO timestamp. Only lines you add or change are checked for `YYYY-MM-DD` dates; never rewrite the others.

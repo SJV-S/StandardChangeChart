@@ -20,6 +20,11 @@ function setupInfoModal() {
     overlay.addEventListener('click', (e) => {
         if (e.target === overlay) close();
     });
+    // Capture: a dialog on top closes on the same key press, and has to be seen before it is gone.
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || overlay.classList.contains('hidden') || document.querySelector('[data-dialog]')) return;
+        close();
+    }, true);
 }
 
 export function showInfoModal() {

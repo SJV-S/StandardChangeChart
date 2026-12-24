@@ -8,6 +8,8 @@
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='SCC/icons/icon-phone-180.png') }}">
 {% endblock %}
 
+{% block head_scripts %}<link rel="stylesheet" href="{{ url_for('static', filename='SCC/css/chart_overlays.css') }}">{% endblock %}
+
 {% block manifest %}<link rel="manifest" href="{{ url_for('static', filename='SCC/manifest-phone.json') }}">{% endblock %}
 
 {% block base_style %}
@@ -24,6 +26,14 @@ html, body {
 
 {% block content %}
 <div id="phone" class="fixed inset-x-0 top-0 h-[100dvh] mx-auto max-w-md flex flex-col overflow-hidden bg-white select-none"></div>
+<div id="phone-chat" class="hidden flex-1 min-h-0 flex flex-col">
+    <div id="phone-chat-list" class="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5" tabindex="0" role="region" aria-label="Chat"></div>
+    <form id="phone-chat-form" class="shrink-0 grid gap-2 px-5 pt-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] border-t border-gray-200 bg-white">
+        <textarea class="block w-full h-24 px-3 py-2 border border-gray-400 rounded-md bg-white text-gray-700 text-[17px] leading-6 resize-none select-text focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" placeholder="Write to everyone who can edit this chart" aria-label="Message"></textarea>
+        <div class="text-sm text-gray-500 text-right empty:hidden" role="status" data-left></div>
+        <button type="submit" class="flex items-center justify-center w-full h-14 px-3 rounded-lg text-[19px] leading-6 bg-brand text-white font-bold active:bg-brand-hover disabled:opacity-40" disabled>Send</button>
+    </form>
+</div>
 <div id="phone-install" hidden>
     <div id="install-row"><button id="install-btn" type="button" disabled class="w-full h-14 mt-3 rounded-lg border border-gray-300 bg-white text-[19px] font-semibold active:bg-gray-100 disabled:hidden">Add to the home screen</button></div>
 </div>

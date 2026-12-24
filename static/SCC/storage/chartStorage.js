@@ -19,7 +19,8 @@ import {
 import { newMessages, withoutMessages } from './messages.js';
 import { normalisedDimensions } from '../engine/frame.js';
 import { isEmbedMode } from '../embed/embedState.js';
-import { flush, identityHolding, isChartOwner, isInitialized, mayEditChart, PRIVATE_PUSH_DELAY_MS, scheduleFlush, startSyncWatch } from '../../Server/syncClient.js';
+import { flush, identityHolding, isChartOwner, isInitialized, mayEditChart, PRIVATE_PUSH_DELAY_MS, scheduleFlush, sendMessagesSoon, startSyncWatch } from '../../Server/syncClient.js';
+import { contactsOf } from '../../Server/contacts.js';
 import { noteChartChanged } from '../../Server/galleries.js';
 import { changeHeld, chartHolder, hasChart, newRecord, noteUnsent, readHeld, teamsOf } from '../../Server/groupStore.js';
 import { stateOf, teamsGivingAccess } from '../../Server/groupStream.js';
@@ -298,6 +299,24 @@ async function upgradeStored(id) {
     return data;
 }
 
+/** @returns {Promise<{last: Promise}>} what `hasNewEdits` compares with */
+async function finishSaves() {
+    await flushPendingSave();
+    const last = lastSave;
+    await last;
+    return { last };
+}
+
+/**
+ * What is read from storage must hold every edit made so far, or showing it would undo those made meanwhile.
+ * @param {{last: Promise}} saves from `finishSaves`, before the read
+ * @returns {boolean}
+ */
+function hasNewEdits({ last }) {
+    eventBus.emit(EVENTS.STORAGE_SAVE_REQUESTED);
+    return pendingSaves.has(chartState) || lastSave !== last;
+}
+
 /**
  * @param {string} id
  * @returns {Promise<object|null>}
@@ -309,7 +328,13 @@ export async function loadChart(id) {
     }
 
     try {
-        const data = await upgradeStored(id);
+        const isReload = chartState.id === id;
+        let data;
+        let saves;
+        do {
+            if (isReload) saves = await finishSaves();
+            data = await upgradeStored(id);
+        } while (isReload && data && hasNewEdits(saves));
 
         if (!data) {
             console.warn(`[Storage] Chart not found: ${id}`);
@@ -333,6 +358,21 @@ export async function loadChart(id) {
 }
 
 /**
+ * After sync changed the stored copy of the open chart: take it into `chartState`, and load it afresh when it was replaced.
+ * @param {string} id
+ * @param {boolean} [replaced]
+ * @returns {Promise<boolean>} false when the chart is gone
+ */
+export async function followStored(id, replaced = false) {
+    if (replaced) await flushPendingSave();
+    if (!replaced && await takeReceived(id)) {
+        eventBus.emit(EVENTS.STORAGE_CHART_LOADED, { id: chartState.id, name: chartState.chartName });
+        return true;
+    }
+    return !!await loadChart(id);
+}
+
+/**
  * Show on the open page what sync wrote into its stored chart.
  * @param {string} id
  * @returns {Promise<boolean>} false when the chart is gone or was replaced, so it has to be loaded again
@@ -340,14 +380,10 @@ export async function loadChart(id) {
 export async function takeReceived(id) {
     let content;
     let saves;
-    // What is read must hold every edit made so far, or it would undo those made meanwhile.
     do {
-        await flushPendingSave();
-        saves = lastSave;
-        await saves;
+        saves = await finishSaves();
         ({ content } = await readHeld(chartHolder(id)));
-        eventBus.emit(EVENTS.STORAGE_SAVE_REQUESTED);
-    } while (pendingSaves.has(chartState) || lastSave !== saves);
+    } while (hasNewEdits(saves));
     const state = chartState;
     const base = bases.get(state);
     if (!content || state.id !== id || !base || isFromProtocol7(state) || isFromProtocol7(content)) return false;
@@ -378,11 +414,13 @@ export async function listCharts(identity) {
     }
 
     try {
-        const [all, records, teams] = await Promise.all([db.getAll(STORE_NAME), db.getAll(SYNC), identity ? teamsOf(identity) : new Map()]);
+        const [all, records, teams, contacts] = await Promise.all([
+            db.getAll(STORE_NAME), db.getAll(SYNC), identity ? teamsOf(identity) : new Map(), identity ? contactsOf(identity) : new Map(),
+        ]);
         const recordOf = new Map(records.map(record => [record.id, record]));
         const itemOf = (chart) => {
             try {
-                return listItem(chart, recordOf.get(chart.id), identity, teams);
+                return listItem(chart, recordOf.get(chart.id), identity, teams, contacts);
             } catch (error) {
                 console.error(`[Storage] Chart ${chart.id} can't be listed:`, error);
                 return null;
@@ -402,9 +440,10 @@ export async function listCharts(identity) {
  * @param {object|undefined} record
  * @param {object|null} identity
  * @param {Map<string, object>} teams
+ * @param {Map<string, import('../../Server/contacts.js').Contact>} contacts
  * @returns {object|null}
  */
-function listItem(chart, record, identity, teams) {
+function listItem(chart, record, identity, teams, contacts) {
     const me = identity?.publicKey ?? null;
     if (me && !hasChart(chart, record, me, teams)) return null;
     const state = record && !isProtocol7Record(record) ? stateOf(record) : null;
@@ -412,7 +451,7 @@ function listItem(chart, record, identity, teams) {
     const [throughTeam] = state && me && !owned && !state.members[me] ? teamsGivingAccess(state, me, teams) : [];
     // Others may have written any of this, and one chart must not keep the list from showing the rest.
     const textOf = value => (typeof value === 'string' || typeof value === 'number' ? String(value) : '');
-    const nameOf = npub => textOf(chart.memberNames?.[npub]);
+    const nameOf = npub => contacts.get(npub)?.label || textOf(chart.memberNames?.[npub]);
     const teamName = id => teams.get(id)?.name || textOf(chart.teamNames?.[id]);
     return {
         id: chart.id,
@@ -430,7 +469,7 @@ function listItem(chart, record, identity, teams) {
         owned,
         isOwner: !!(chart.shared && me && chart.publicKey === me),
         owner: chart.publicKey,
-        ownerName: textOf(chart.ownerName),
+        ownerName: contacts.get(chart.publicKey)?.label || textOf(chart.ownerName),
         members: Object.entries(state?.members ?? {}).map(([npub, { role: memberRole }]) => ({ npub, name: nameOf(npub), role: memberRole })),
         teams: Object.entries(state?.teams ?? {}).map(([id, team]) => ({ id, name: teamName(id), role: team.role })),
         throughTeam: throughTeam ? teamName(throughTeam) || 'a team' : null,
@@ -635,7 +674,11 @@ export async function saveAndSync(state, identity, sync = true, immediate = fals
     if (!sync || !isInitialized(identity) || !record) return;
     const sender = await identityHolding(record, identity);
     if (immediate) await flush(sender);
-    else if (state.shared) scheduleFlush(sender, 0);
+    else if (state.shared) {
+        // First, or the flush takes the messages along when it is due.
+        sendMessagesSoon(sender);
+        scheduleFlush(sender, 0);
+    }
     else if (isSyncEnabled()) scheduleFlush(sender, PRIVATE_PUSH_DELAY_MS);
     startSyncWatch(identity);
 }

@@ -25,7 +25,7 @@ Files in `static/lib/` have an `integrity` hash in the templates. Update it when
 Node 20 or later, and the Python environment from the README in `.venv`.
 
 ```bash
-for t in agent_info feedback galleries groups identity_migration public_links; do .venv/bin/python scripts/test_$t.py; done
+for t in agent_info cors feedback galleries groups identity_migration public_links; do .venv/bin/python scripts/test_$t.py; done
 .venv/bin/python -m unittest discover -s Agents/hermes/scc/scc-charts/scripts -p 'test*.py'
 node --experimental-vm-modules --test static/Server/*.test.mjs
 python3 scripts/check_precache.py

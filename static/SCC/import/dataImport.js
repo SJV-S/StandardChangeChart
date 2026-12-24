@@ -3,8 +3,8 @@ import { getCountSeriesIds, createCountSeries, MAX_COUNT_SERIES, isCountSeriesId
 import { MISSING } from '../config.js';
 import { isMissing } from '../util/format.js';
 import { eventBus, EVENTS } from '../eventBus.js';
-import { alignStartDate, createDate } from '../util/dates.js';
-import { getActiveSiloId, setSiloStartDate, siloIdOf } from '../util/silos.js';
+import { alignStartDate, createDate, dateToXPosition, timestampDates } from '../util/dates.js';
+import { getActiveSiloId, isXInSilo, resolveSilo, setSiloStartDate, siloIdOf } from '../util/silos.js';
 
 const SAMPLE_SIZE = 20;
 
@@ -17,6 +17,7 @@ export const MAX_VALUE_COLUMNS = 30;
 export class ImportProblem extends Error {}
 
 const SAMPLE_VALUE_COUNT = 5;
+const UNREAD_CHARS = 30;
 
 const DATE_NAME_HINTS = ['date', 'day', 'timestamp'];
 
@@ -24,6 +25,8 @@ const DATE_NAME_HINTS = ['date', 'day', 'timestamp'];
 const NUMERIC_DATE = /^(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d{2})(?:[T ]+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*([ap])m)?)?$/i;
 // 01/2024
 const MONTH_AND_YEAR = /^(\d{1,2})\/(\d{4})$/;
+const DAY_MONTH_NAME = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/;
+const MONTH_NAMES = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const ISO_DAY = /^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$/;
 const NUMBER_TEXT = /^([+-]?)([\d.,]*\d[\d.,]*)(e[+-]?\d+)?$/i;
 // 1,234 or 1.234: thousands in one country, three decimals in another
@@ -67,13 +70,13 @@ export function readGrid(data, isCsv) {
     const texts = read({ raw: true }).grid;
     return { sheet, grid: grid.map((cells, row) => cells.map((value, i) => {
         const text = String(texts[row]?.[i] ?? '').trim();
-        return isWrittenByCountry(text) ? text : value;
+        return isReadHere(text) ? text : value;
     })) };
 }
 
 /** @param {string} text @returns {boolean} */
-function isWrittenByCountry(text) {
-    return NUMERIC_DATE.test(text) || MONTH_AND_YEAR.test(text) || (/[.,]/.test(text) && isNumberText(text));
+function isReadHere(text) {
+    return ISO_DAY.test(text) || DAY_MONTH_NAME.test(text) || NUMERIC_DATE.test(text) || MONTH_AND_YEAR.test(text) || (/[.,]/.test(text) && isNumberText(text));
 }
 
 /** @param {string} text @returns {string} */
@@ -252,17 +255,19 @@ function hasDateName(column) {
 /**
  * @param {{key: string, label: string, named: boolean}[]} columns
  * @param {object[]} rows
- * @returns {{dateColumns: object[], valueColumns: object[], droppedValueColumns: number}}
+ * @returns {{dateColumns: object[], valueColumns: object[], droppedValueColumns: number, unreadColumns: {label: string, mostly: 'date'|'numeric', unread: string}[]}}
  */
 function analyseColumns(columns, rows) {
     const dateCandidates = [];
     const valueColumns = [];
+    const unreadColumns = [];
 
     for (const column of columns) {
         const sample = rows.filter(row => formatCell(row[column.key]) !== '').slice(0, SAMPLE_SIZE);
-        const { type, confidence } = classifyColumn(sample, column.key);
+        const { type, confidence, mostly, unread } = classifyColumn(sample, column.key);
         if (type === 'date') dateCandidates.push({ column, confidence });
         else if (type === 'numeric') valueColumns.push(column);
+        else if (mostly) unreadColumns.push({ label: column.label, mostly, unread });
     }
 
     dateCandidates.sort((a, b) => b.confidence - a.confidence || hasDateName(b.column) - hasDateName(a.column));
@@ -270,7 +275,8 @@ function analyseColumns(columns, rows) {
     return {
         dateColumns: dateCandidates.map(d => d.column),
         valueColumns: valueColumns.slice(0, MAX_VALUE_COLUMNS),
-        droppedValueColumns: Math.max(0, valueColumns.length - MAX_VALUE_COLUMNS)
+        droppedValueColumns: Math.max(0, valueColumns.length - MAX_VALUE_COLUMNS),
+        unreadColumns
     };
 }
 
@@ -314,13 +320,15 @@ function isYearValue(value) {
 /**
  * @param {object[]} sample
  * @param {string} col
- * @returns {{type: 'date'|'numeric'|'other', confidence: number}}
+ * @returns {{type: 'date'|'numeric'|'other', confidence: number, mostly?: 'date'|'numeric', unread?: string}}
  */
 function classifyColumn(sample, col) {
     let dateCount = 0;
     let numericCount = 0;
     let yearCount = 0;
     let total = 0;
+    let notDate = null;
+    let notNumber = null;
 
     for (const row of sample) {
         const value = row[col];
@@ -332,11 +340,14 @@ function classifyColumn(sample, col) {
 
         if (value instanceof Date) {
             if (isCalendarDate(value)) dateCount++;
+            else notDate ??= formatCell(value);
+            notNumber ??= formatCell(value);
             continue;
         }
 
         if (typeof value === 'number') {
             numericCount++;
+            notDate ??= formatCell(value);
             continue;
         }
 
@@ -345,14 +356,18 @@ function classifyColumn(sample, col) {
 
             if (isNumberText(trimmed)) {
                 numericCount++;
+                notDate ??= trimmed;
                 continue;
             }
 
             if (isDateString(trimmed)) {
                 dateCount++;
+                notNumber ??= trimmed;
                 continue;
             }
         }
+        notDate ??= formatCell(value);
+        notNumber ??= formatCell(value);
     }
 
     if (total === 0) return { type: 'other', confidence: 0 };
@@ -365,6 +380,8 @@ function classifyColumn(sample, col) {
 
     if (dateRatio >= DATE_THRESHOLD) return { type: 'date', confidence: dateRatio };
     if (numericRatio >= NUMERIC_THRESHOLD) return { type: 'numeric', confidence: numericRatio };
+    if (dateRatio >= 0.5) return { type: 'other', confidence: 0, mostly: 'date', unread: notDate };
+    if (numericRatio >= 0.5) return { type: 'other', confidence: 0, mostly: 'numeric', unread: notNumber };
     return { type: 'other', confidence: 0 };
 }
 
@@ -419,7 +436,21 @@ export function cleanImportData(rows, columnMap, firstRowNumber = 2) {
             : 'This file has no rows of data.');
     }
 
-    return { valid, invalid, partial, errors, notes: reading.notes };
+    return { valid: atNoonWithoutTimes(valid), invalid, partial, errors, notes: reading.notes };
+}
+
+/** @param {Date} date */
+const startOfDay = date => createDate(date.getFullYear(), date.getMonth(), date.getDate());
+
+/**
+ * Days without a time go at noon, so that they stay the same day in other time zones.
+ * @param {object[]} rows
+ * @returns {object[]}
+ */
+function atNoonWithoutTimes(rows) {
+    const dates = rows.map(row => new Date(row.timestamp * 1000));
+    if (dates.some(date => +date !== +startOfDay(date))) return rows;
+    return rows.map((row, i) => ({ ...row, timestamp: Math.floor(dates[i].setHours(12) / 1000) }));
 }
 
 /**
@@ -521,26 +552,9 @@ function parseDate(value, dayFirst) {
   const parts = datePartsOf(str, dayFirst);
   if (parts) return timestampOf(parts);
 
-  let date;
+  const date = new Date(str);
 
-  const match = str.match(/^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/);
-  if (match) {
-    const [, day, mon, year] = match;
-    const months = {jan:0, feb:1, mar:2, apr:3, may:4, jun:5, jul:6, aug:7, sep:8, oct:9, nov:10, dec:11};
-    const monthIdx = months[mon.toLowerCase()];
-
-    if (monthIdx !== undefined) {
-      date = new Date(parseInt(year), monthIdx, parseInt(day));
-    }
-  }
-
-  if (!date || isNaN(date.getTime())) {
-    date = new Date(str);
-  }
-
-  if (!date || isNaN(date.getTime())) {
-    return null;
-  }
+  if (isNaN(date.getTime())) return null;
 
   if (date.getFullYear() > 2200) return null;
 
@@ -557,6 +571,9 @@ function datePartsOf(text, dayFirst) {
     if (iso) return [+iso[1], +iso[2], +(iso[3] ?? 1)];
     const monthly = text.match(MONTH_AND_YEAR);
     if (monthly) return [+monthly[2], +monthly[1], 1];
+    const named = text.match(DAY_MONTH_NAME);
+    const namedMonth = MONTH_NAMES.indexOf(named?.[2].toLowerCase()) + 1;
+    if (namedMonth) return [+named[3], namedMonth, +named[1]];
     const numeric = text.match(NUMERIC_DATE);
     if (!numeric) return null;
     const [, first, mark, second, yearText, hours = 0, minutes = 0, seconds = 0, half] = numeric;
@@ -651,10 +668,13 @@ export function importToChartState(chart, cleanedRows, options = { replace: fals
 
         chart.hasTimestamps = true;
 
-        if (sortedRows.length > 0 && !siloHadData) {
-            const earliestTimestamp = Math.min(...sortedRows.map(row => row.timestamp));
-            const earliestDate = new Date(earliestTimestamp * 1000);
-            setSiloStartDate(chart, importSiloId, alignStartDate(chart, earliestDate));
+        const dates = timestampDates(chart, sortedRows.map(row => row.timestamp));
+        const isShown = date => {
+            const silo = resolveSilo(chart, importSiloId);
+            return !!silo && isXInSilo(dateToXPosition(chart, date, silo), silo);
+        };
+        if (!siloHadData || (options.replace && !dates.every(isShown))) {
+            setSiloStartDate(chart, importSiloId, alignStartDate(chart, dates[0]));
         }
 
         return {
@@ -672,8 +692,20 @@ export function importToChartState(chart, cleanedRows, options = { replace: fals
 }
 
 /**
+ * @param {{columns: object[], dateColumns: object[], valueColumns: object[], droppedValueColumns: number, unreadColumns: object[]}} prepared
+ * @returns {string[]}
+ */
+export function leftOutNotes({ columns, dateColumns, valueColumns, droppedValueColumns, unreadColumns }) {
+    const withoutValues = columns.length - dateColumns.length - valueColumns.length - droppedValueColumns - unreadColumns.length;
+    return [
+        ...unreadColumns.map(({ label, mostly, unread }) => `"${label}" can't be used: too many of its cells can't be read as ${mostly === 'date' ? 'a date' : 'a number'}, such as "${unread.length > UNREAD_CHARS ? `${unread.slice(0, UNREAD_CHARS)}…` : unread}".`),
+        ...(withoutValues > 0 ? [`${withoutValues} ${withoutValues === 1 ? 'column' : 'columns'} left out: too few dates or numbers in ${withoutValues === 1 ? 'it' : 'them'}.`] : []),
+    ];
+}
+
+/**
  * @param {File} file
- * @returns {Promise<{columns: object[], rows: object[], hasHeaderRow: boolean, firstRowNumber: number, dateColumns: object[], valueColumns: object[], droppedValueColumns: number}>}
+ * @returns {Promise<{columns: object[], rows: object[], hasHeaderRow: boolean, firstRowNumber: number, dateColumns: object[], valueColumns: object[], droppedValueColumns: number, unreadColumns: object[]}>}
  */
 export async function prepareImport(file) {
     const { columns, rows, hasHeaderRow } = await readSpreadsheet(file);

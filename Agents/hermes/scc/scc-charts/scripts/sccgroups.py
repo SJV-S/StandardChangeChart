@@ -806,6 +806,11 @@ def seal_full(head, content, key_hex, ident):
     return sealed if len(sealed["data"]) * 3 // 4 <= MAX_ENTRY_BYTES else None
 
 
+def is_message(piece):
+    note = piece[2]
+    return piece[0][0] == "note" and isinstance(note, dict) and re.fullmatch("[0-9a-f]{64}", str(note.get("author"))) is not None
+
+
 def pieces_items(group, written, ident, teams, schema):
     """What was written, as {key text: (version, value)}, sealed into as many entries as it needs."""
     state, me = group.state, ident["nostrPublicKey"]
@@ -825,7 +830,8 @@ def pieces_items(group, written, ident, teams, schema):
             items[-1]["pieces"].append([json.loads(text), version if version[0] else 0, value])
         size += len(text) + len(json.dumps(value)) + 40 if value is not DELETED else len(text) + 40
     key = group.keys[state["key"]["id"]]
-    return [{"type": "pieces", "entry": seal(head, {"chart": group.chart, "schema": schema, **content}, key, ident)} for content in items]
+    return [{"type": "pieces", "entry": seal(head, {"chart": group.chart, "schema": schema, **content}, key, ident),
+             **({"urgent": True} if any(map(is_message, content["pieces"])) else {})} for content in items]
 
 
 def accepted_at(text):

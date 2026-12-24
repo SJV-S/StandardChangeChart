@@ -134,6 +134,16 @@ export class ChartEngine {
         this.renderNow('snapshot');
     }
 
+    /** After `renderAt`: widen the picture until it reaches from the chart's start to its latest data. */
+    widenToLatest() {
+        const { chartWindow } = normalisedDimensions(this.state);
+        const { x } = latestPoint(this.series);
+        if (x <= chartWindow) return;
+        const { capacity, snapInterval } = CHART_TYPE_CONFIG[this.state.chartType] || CHART_TYPE_CONFIG.Daily;
+        this.state = { ...this.state, chartWindow: Math.min(capacity, Math.ceil(x / snapInterval) * snapInterval) };
+        this.renderNow('snapshot');
+    }
+
     flush() {
         if (this.pending) this.renderNow();
     }

@@ -33,7 +33,7 @@ function unlockOptions() {
 function onNameInput() {
     if (optionsUnlocked) return;
     clearTimeout(debounceTimer);
-    if (nameInput.value.trim().length >= 2) {
+    if (nameInput.value.trim()) {
         debounceTimer = setTimeout(unlockOptions, 350);
     }
 }
@@ -51,6 +51,7 @@ modeRadios.forEach(r => r.addEventListener('change', updateMinuteOnlyButtons));
 updateMinuteOnlyButtons();
 
 nameInput.addEventListener('input', onNameInput);
+onNameInput();
 
 // Handle chart creation
 buttons.forEach(btn => {

@@ -1,5 +1,5 @@
 import { sha256, signText } from './crypto.js';
-import { serverUrl } from '../SCC/util/pages.js';
+import { apiUrl } from '../SCC/util/pages.js';
 import { isSyncEnabled, migrateOnServer } from './init.js';
 
 export const PROTOCOL_VERSION = '8';
@@ -16,7 +16,7 @@ export class ServerOff extends Error {}
  */
 async function signatureHeaders(method, url, bodyText, identity) {
     const timestamp = Math.floor(Date.now() / 1000);
-    const { pathname, search } = new URL(serverUrl(url), location.origin);
+    const { pathname, search } = new URL(apiUrl(url), location.origin);
     const message = `${method}\n${pathname}${search}\n${timestamp}\n${await sha256(bodyText)}`;
     return {
         'X-Timestamp': String(timestamp),
@@ -56,5 +56,5 @@ export async function api(url, { method = 'GET', body, identity, signal, cache, 
     if (signal) options.signal = signal;
     if (cache) options.cache = cache;
 
-    return fetch(serverUrl(url), options);
+    return fetch(apiUrl(url), options);
 }

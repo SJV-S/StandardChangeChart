@@ -611,7 +611,7 @@ function openBulkDeleteModal(event) {
 
     const messageEl = document.getElementById('bulk-delete-message');
     if (names.length <= 5) {
-        messageEl.innerHTML = `Are you sure you want to delete these ${names.length} chart${names.length > 1 ? 's' : ''}?<br><ul class="mt-2 list-disc pl-5 text-sm">${names.map(n => `<li class="font-semibold">${escapeHtml(n)}</li>`).join('')}</ul>`;
+        messageEl.innerHTML = `Are you sure you want to delete ${names.length > 1 ? `these ${names.length} charts` : 'this chart'}?<br><ul class="mt-2 list-disc pl-5 text-sm">${names.map(n => `<li class="font-semibold">${escapeHtml(n)}</li>`).join('')}</ul>`;
     } else {
         messageEl.textContent = `Are you sure you want to delete ${names.length} charts?`;
     }
@@ -815,7 +815,7 @@ async function buildAccountList() {
 }
 
 const ACCOUNT_MOVE_NOTES = {
-    move: 'Only charts you own are moved. People you shared one with keep the copy they have, without updates.',
+    move: 'Only charts you own are moved. People you shared one with keep the copy they have, without updates. Chat messages are not moved.',
     copy: 'The charts also stay in this account. The copies are separate charts, not shared with anyone.',
 };
 

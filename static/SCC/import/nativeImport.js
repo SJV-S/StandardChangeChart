@@ -2,6 +2,7 @@
 import { expandChart } from '../storage/compactJson.js';
 import { getCountSeriesIds } from '../series/countSeries.js';
 import { ROW_ID, fillRowIds, rowIdAt } from '../series/rowIds.js';
+import { showFromStartDate } from '../util/dates.js';
 import { migrateChart } from './jsonBackwardsCompatibility.js';
 
 /**
@@ -26,6 +27,16 @@ function hasGoodRowIds({ xValues, ids }) {
 }
 
 /**
+ * Before there were silos, entries on a chart's first column were drawn too.
+ * @param {object} chart
+ */
+export async function migrateFromFirstColumn(chart) {
+    const isBeforeSilos = !Array.isArray(chart.Silos);
+    await migrateChart(chart);
+    if (isBeforeSilos) showFromStartDate(chart);
+}
+
+/**
  * A chart from a file at the current schema, with rows that can be stored and synced.
  * @param {object} json
  * @returns {Promise<object>}
@@ -40,7 +51,7 @@ export async function readNativeChart(json) {
     if (series.ids !== undefined && typeof series.ids !== 'string') series.ids = '';
 
     expandChart(chart);
-    await migrateChart(chart);
+    await migrateFromFirstColumn(chart);
 
     const rows = chart.series;
     const count = rows.xValues.length;

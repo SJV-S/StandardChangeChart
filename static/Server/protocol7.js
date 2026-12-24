@@ -13,6 +13,7 @@ import { PROTOCOL_7_MARK, isFromProtocol7, piecesOf, versionCountSeries } from '
 import { fillRowIds } from '../SCC/series/rowIds.js';
 import { migrateChart, NewerSchemaError } from '../SCC/import/jsonBackwardsCompatibility.js';
 import { eventBus, EVENTS } from '../SCC/eventBus.js';
+import { groupBy } from '../SCC/util/agg.js';
 
 // The last use of protocol 7: Docs/marmot-state-sync.md, Switching from protocol 7.
 
@@ -136,7 +137,7 @@ async function removeLocal(id) {
 /** Whether every entry, line, note and series of `part` is in `whole`: rows have an ID of their own in each browser, so they go by what they hold. */
 function holdsAll(whole, part) {
     const things = chart => [...piecesOf(chart)].filter(([key]) => /^\["(row|line|note|series)"/.test(key)).map(([key, value]) => (key.startsWith('["row",') ? value : key));
-    const left = Map.groupBy(things(whole), thing => thing);
+    const left = groupBy(things(whole), thing => thing);
     return things(part).every(thing => left.get(thing)?.pop());
 }
 

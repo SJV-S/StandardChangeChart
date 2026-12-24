@@ -9,7 +9,7 @@ The identity is saved once and reused in every later session. Ask only when a co
 Send the user these steps:
 
 > To give me access to your charts I need a dedicated sub-account (never your main account):
-> 1. Open the chart list and click **App Settings**. Tick **Use our server** (otherwise you won't see what I make) and **Advanced settings**.
+> 1. Open the chart list and click **App Settings**. Tick **Use our server** and click **Use it** (otherwise you won't see what I make) and **Advanced settings**.
 > 2. Click **Manage accounts**, then **Add account**, name it something like "Hermes", and tick **Is this for an AI agent? → Yes**. (For an account you already have, hover over its row and click the **link icon**.)
 > 3. Press **Copy instructions & link** (for an account you already have, copy the link) and paste it here. The link works **once** and expires in **15 minutes**.
 >
@@ -100,6 +100,7 @@ A chart that came through a team can't be left on its own: it goes when the acco
 
 `scc.py` handles all of this (`sccsync.py`, `sccgroups.py`, `sccpieces.py`). It's listed here only to make failures make sense. `/api/agent-info/protocol` has the exact formats.
 
+- **The app and its API can have different addresses.** `scc.py` reads the API's from `connection.baseUrl` in `<server>/api/agent-info`. Links, the identity file and the skill download keep the app's address.
 - **Every synced chart is a group.** The server keeps one stream of entries per group and hands each member what it hasn't seen. It can't read or forge them.
 - **The group state** says who the owner is, who the members are and what each may do, which teams the chart is shared with, and which key is in force. The owner signs it. A team's state is signed by one of its admins. The server enforces access by it, and so does every client.
 - **Sealed entries** carry the chart: JSON, gzipped, AES-256-GCM under the group's key, signed by their author. A full state holds the whole chart; other entries hold only the pieces that changed.

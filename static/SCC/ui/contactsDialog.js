@@ -66,7 +66,7 @@ export async function openContacts(identity, { keepCopy, tab = 'people' }) {
             copyCode: () => copyText(npubOf(identity.publicKey), 'Contact code copied'),
             showCode: () => showMyCode(identity),
         },
-        onClose: () => { onGroupsChanged = null; },
+        onClose: () => { onGroupsChanged = null; eventBus.emit(EVENTS.SYNC_GROUPS_CHANGED); },
     });
     onGroupsChanged = refresh;
     async function refresh() {

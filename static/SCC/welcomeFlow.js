@@ -71,7 +71,7 @@ function clearImportStatus() {
     importStatus.textContent = '';
 }
 
-const NOT_A_BACKUP = 'This isn\'t a backup file.';
+const NOT_A_BACKUP = 'This isn\'t a backup file, or it\'s damaged.';
 const backupFileBtn = document.getElementById('backup-file-btn');
 const backupFileName = document.getElementById('backup-file-name');
 

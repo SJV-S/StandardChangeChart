@@ -27,7 +27,7 @@ Requirements:
 
 The client stores one sub-identity at `$HERMES_HOME/scc/identity.json` (mode 600) or at `$SCC_IDENTITY_FILE`, and a `cache/` folder beside it. Never commit or share either, and keep the folder writable.
 
-1. In the SCC web app, the user opens **App Settings**, ticks **Use our server** and **Advanced settings**, then goes to **Manage accounts** → **Add account**, names it (e.g. "Hermes") and ticks **Is this for an AI agent? → Yes**.
+1. In the SCC web app, the user opens **App Settings**, ticks **Use our server** (and clicks **Use it**) and **Advanced settings**, then goes to **Manage accounts** → **Add account**, names it (e.g. "Hermes") and ticks **Is this for an AI agent? → Yes**.
 2. They press **Copy instructions & link** in the next panel and paste it into the agent. For an account that exists already, they hover over its row and click the link icon.
 3. The agent runs:
 

@@ -2,6 +2,7 @@ import { createToast } from './toaster.js';
 import { button, charts, delegate, field, fieldValue, plural, quiet, ROLE_NAMES, showDialog, whileBusy } from './dialog.js';
 import { attempt } from './sharingErrors.js';
 import { askToUseServer } from './serverDialog.js';
+import { groupBy } from '../util/agg.js';
 import { escapeHtml } from '../util/dom.js';
 import { openChartsDb, CHARTS } from '../../Server/chartsDb.js';
 import { getActiveIdentity } from '../../Server/init.js';
@@ -51,7 +52,7 @@ function cardsOfPerson(invites, contact) {
 
 /** @param {object[]} invites @param {Map<string, object>} contacts @param {boolean} showsStrangers @returns {string[]} */
 function inviteCards(invites, contacts, showsStrangers) {
-    const people = [...Map.groupBy(invites, i => i.by)];
+    const people = [...groupBy(invites, i => i.by)];
     const strangers = people.filter(([by]) => !contacts.has(by));
     const together = strangers.length > MAX_STRANGERS && !showsStrangers;
     const cards = people.filter(([by]) => !together || contacts.has(by)).flatMap(([by, list]) => cardsOfPerson(list, contacts.get(by)));
@@ -208,7 +209,7 @@ export async function showNotices(identity, { keepCopy, onChange, chartId }) {
 async function tellAboutLostTeams(identity, { keepCopy, chartId }) {
     const ended = await endedTeamsOf(identity);
     const lost = (await recordsOf(identity)).filter(r => r.kind === 'chart' && r.ended === 'removed' && r.notice && !r.notice.unsent && !stateOf(r).members[identity.publicKey]);
-    const byTeam = Map.groupBy(lost, r => Object.keys(stateOf(r).teams).find(team => ended.has(team)) ?? null);
+    const byTeam = groupBy(lost, r => Object.keys(stateOf(r).teams).find(team => ended.has(team)) ?? null);
     for (const [team, records] of byTeam) {
         if (!team || (chartId && !records.some(r => r.id === chartId))) continue;
         const name = (await readHeld(teamHolder(identity.publicKey, team))).content?.pieces['["team"]']?.name ?? 'the team';
@@ -277,9 +278,10 @@ async function askAboutRestore(record, identity, name) {
  * chart. And the older copy of a chart that a restore couldn't merge.
  */
 async function tellAboutCopies(identity, keepCopy) {
-    const copies = await copiesSetAside(identity);
-    for (const why of ['again', 'changed', 'protocol7', 'backup']) {
-        const list = copies.filter(copy => copy.why === why).map(copy => copy.chart);
+    const ended = new Set((await recordsOf(identity)).filter(r => r.ended).map(r => r.id));
+    const copies = groupBy(await copiesSetAside(identity), ({ why, chart }) => (why === 'again' && ended.has(chart.id) ? 'againEnded' : why));
+    for (const about of ['again', 'againEnded', 'changed', 'protocol7', 'backup']) {
+        const list = (copies.get(about) ?? []).map(copy => copy.chart);
         if (!list.length) continue;
         const one = list.length === 1;
         const what = one ? list[0].chartName || 'Unnamed' : charts(list.length);
@@ -288,6 +290,11 @@ async function tellAboutCopies(identity, keepCopy) {
                 title: `${what} ${one ? 'is' : 'are'} shared with you again`,
                 body: [one ? 'The shared chart replaces the copy you kept.' : 'The shared charts replace the copies you kept.'],
                 discard: one ? 'Remove my copy' : 'Remove my copies', keep: 'Keep both',
+            },
+            againEnded: {
+                title: `You kept an older copy of ${what}`,
+                body: [`${one ? 'It is' : 'They are'} from before ${one ? 'the chart was' : 'the charts were'} shared with you again. You have lost access since.`],
+                discard: one ? 'Remove the older copy' : 'Remove the older copies', keep: one ? 'Keep it' : 'Keep them',
             },
             changed: {
                 title: `${what} changed when someone lost access`,
@@ -304,8 +311,8 @@ async function tellAboutCopies(identity, keepCopy) {
                 body: [one ? 'The chart shows the newer version.' : 'The charts show the newer versions.'],
                 discard: one ? 'Remove the older version' : 'Remove the older versions', keep: 'Keep both',
             },
-        }[why]);
-        for (const chart of list) {
+        }[about]);
+        for (const { why, chart } of copies.get(about)) {
             if (answer === 'keep') await keepCopy(chart);
             await forgetCopySetAside({ why, chart }, identity);
         }

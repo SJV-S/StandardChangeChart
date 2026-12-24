@@ -171,6 +171,9 @@ test('the list shows who has a chart, and what became of one that is gone', asyn
     assert.deepEqual([own.owned, own.members.map(m => [m.name, m.role]), own.teams.map(t => [t.name, t.role])], [true, [['Leo', 'edit']], [['Third grade', 'view']]]);
     const leos = await item(leo);
     assert.deepEqual([leos.owned, leos.ownerName, leos.acceptingEdits, leos.throughTeam], [false, 'Ana', true, null]);
+    const contacts = await leo.load('static/Server/contacts.js');
+    await contacts.labelContact(ana.key, 'Ms Duarte', leo.identity);
+    assert.equal((await item(leo)).ownerName, 'Ms Duarte');
     const meis = await item(mei);
     assert.deepEqual([meis.acceptingEdits, meis.throughTeam], [false, 'Third grade']);
     await ana.sharing.removeFromChart(id, [leo.key], ana.identity);
@@ -605,16 +608,18 @@ test('an embedding page is told of undo and redo', async () => {
     assert.deepEqual([urls(), errors], [['typed', before, 'typed'], []]);
 });
 
-test('opening a chart that isn\'t on this device goes to the list with the reason', async () => {
+test('the chart page goes to the list when its chart isn\'t on this device, or is removed by something else', async () => {
     const nothing = () => {};
     const openPage = async (b, id) => {
         const said = new Map();
         b.context.sessionStorage = { getItem: key => said.get(key) ?? null, setItem: (key, value) => said.set(key, value), removeItem: key => said.delete(key) };
         Object.assign(b.context.location, { pathname: `/chart/${id}` });
         b.context.window.location = { hash: '', href: '' };
+        b.context.document.getElementById = () => ({ classList: { add: nothing, remove: nothing } });
+        b.context.requestAnimationFrame = nothing;
         b.mocks['static/SCC/main.js'] = () => ({ initializeChart: nothing, setupEventListeners: nothing, syncMenuControlsFromState: nothing });
         b.mocks['static/SCC/navigation.js'] = () => ({ switchTab: nothing, isTabAvailable: () => true });
-        b.mocks['static/SCC/series/dataEntry.js'] = () => ({ offerToShowLatestEntry: nothing });
+        b.mocks['static/SCC/series/dataEntry.js'] = () => ({ offerToShowHiddenEntries: nothing });
         b.mocks['static/SCC/ui/sharingInbox.js'] = () => ({ showNotices: async () => {} });
         b.mocks['static/SCC/ui/advancedVisibility.js'] = () => ({ applyAdvancedVisibility: nothing });
         b.mocks['static/SCC/ui/advancedToggles.js'] = () => ({ restoreAdvancedToggles: nothing });
@@ -626,6 +631,18 @@ test('opening a chart that isn\'t on this device goes to the list with the reaso
     const leo = await browser('Leo');
     await leo.db.put('charts', { ...fileChart({ xValues: {}, ids: '' }), id: 'bad', publicKey: leo.key });
     assert.deepEqual(await openPage(leo, 'bad'), ['/', undefined]);
+
+    const mei = await browser('Mei');
+    const id = await mei.newChart('Reading');
+    assert.equal((await openPage(mei, id))[0], '');
+    const { eventBus, EVENTS } = await mei.load('static/SCC/eventBus.js');
+    const page = await openState(mei);
+    page.id = null;
+    eventBus.emit(EVENTS.SYNC_CHART_REMOVED, { chartId: id });
+    assert.equal(mei.context.window.location.href, '');
+    page.id = id;
+    eventBus.emit(EVENTS.SYNC_CHART_REMOVED, { chartId: id });
+    assert.equal(mei.context.window.location.href, '/');
 });
 
 const say = (b, text) => change(b, (chart) => { b.messages.addMessage(chart, text, b.key); }, 'CHART_NOTES_CHANGED');
@@ -657,6 +674,183 @@ test('undo and redo leave messages alone, own ones and those that arrive', async
     await ana.sendAndRefresh();
     await leo.sendAndRefresh();
     assert.deepEqual(texts(await leo.chart(id)), ['Thanks']);
+});
+
+test('messages sent while the open chart is loaded again stay on the page and are saved', async () => {
+    const [ana, leo] = await people('Ana', 'Leo');
+    await withMessages(ana);
+    const id = await sharedChart(ana, [leo]);
+    await ana.openChart(id);
+    const { eventBus, EVENTS } = await ana.load('static/SCC/eventBus.js');
+    const send = async (text) => {
+        ana.messages.addMessage(await openState(ana), text, ana.key);
+        eventBus.emit(EVENTS.CHART_NOTES_CHANGED);
+    };
+    const loading = ana.storage.loadChart(id);
+    await send('One');
+    await send('Two');
+    await loading;
+    assert.deepEqual(texts(await openState(ana)).sort(), ['One', 'Two']);
+    await ana.storage.flushPendingSave();
+    assert.deepEqual(texts(await ana.chart(id)).sort(), ['One', 'Two']);
+});
+
+test('a message goes out alone and arrives at once, while edits on both sides keep waiting', async () => {
+    const [ana, leo] = await people('Ana', 'Leo');
+    await withMessages(ana, leo);
+    const id = await sharedChart(ana, [leo]);
+    for (const b of [ana, leo]) {
+        await b.openChart(id);
+        await addRow(b, 200, 6);
+        await b.flush();
+        await b.refresh();
+    }
+    for (const b of [ana, leo]) {
+        const { setTimeout: run } = b.context;
+        // The pauses of ordinary sync, 2 s and 5 s, never end here.
+        b.context.setTimeout = (callback, ms) => (ms > 1000 ? null : run(callback, ms));
+        (await b.load('static/Server/syncClient.js')).startSyncWatch(b.identity);
+        server.listeners.set(`identity:${b.identity.userId}`, [(event, data) => event === 'groups_updated' && b.hear(data.groups)]);
+    }
+    await addRow(leo, 300, 7);
+    await addRow(ana, 400, 8);
+    const pushed = server.requests.length;
+    await say(ana, 'Added a day');
+    await new Promise(resolve => setTimeout(resolve, 400));
+    assert.deepEqual(texts(await leo.chart(id)), ['Added a day']);
+    assert.equal((await leo.rows(id)).some(([x]) => x === 400), false);
+    const unsentRows = async b => Object.keys((await b.record(id)).unsent).filter(key => key.startsWith('["row",')).length;
+    assert.deepEqual([await unsentRows(ana), await unsentRows(leo)], [1, 1]);
+    const pushes = server.requests.slice(pushed).filter(({ path }) => path === '/api/groups/push');
+    assert.deepEqual(pushes.map(({ browser: name, body }) => [name, body.items.map(item => item.urgent)]), [['Ana', [true]]]);
+});
+
+/** Follow the server as an open page does, with pauses of a tenth of their length. */
+async function watchSlowly(b) {
+    const { setTimeout: run } = b.context;
+    b.context.setTimeout = (callback, ms) => run(callback, ms * 100);
+    (await b.load('static/Server/syncClient.js')).startSyncWatch(b.identity);
+    server.listeners.set(`identity:${b.identity.userId}`, [(event, data) => event === 'groups_updated' && b.hear(data.groups)]);
+}
+
+test('a message right after someone left doesn\'t keep the owner from taking them off', async () => {
+    const [ana, leo, mei] = await people('Ana', 'Leo', 'Mei');
+    await withMessages(mei);
+    const id = await sharedChart(ana, [leo, mei]);
+    await mei.refresh();
+    await mei.openChart(id);
+    await watchSlowly(ana);
+    await leo.sharing.removeOrLeaveChart(id, leo.identity);
+    await say(mei, 'Bye');
+    await mei.flush();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.deepEqual([texts(await ana.chart(id)), (await ana.state(id)).key.n], [['Bye'], 1]);
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    const state = await ana.state(id);
+    assert.deepEqual([Object.keys(state.members), state.key.n], [[mei.key], 2]);
+});
+
+test('a page and a background worker that hear of a message together leave the chart as one of them would', async () => {
+    const [ana, leo, mei] = await people('Ana', 'Leo', 'Mei');
+    await withMessages(mei);
+    const id = await sharedChart(ana, [leo, mei]);
+    const worker = await new Browser(server, 'Ana worker', { privateKey: ana.privateKey, device: ana }).start();
+    await mei.refresh();
+    await mei.openChart(id);
+    await watchSlowly(ana);
+    await watchSlowly(worker);
+    server.listeners.set(`identity:${ana.identity.userId}`, [ana, worker].map(b => (event, data) => event === 'groups_updated' && b.hear(data.groups)));
+    await leo.sharing.removeOrLeaveChart(id, leo.identity);
+    await say(mei, 'One');
+    await say(mei, 'Two');
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    const [record, state] = [await ana.record(id), await ana.state(id)];
+    assert.deepEqual([texts(await ana.chart(id)).sort(), Object.keys(state.members), state.key.n, record.stopped, record.unsent], [['One', 'Two'], [mei.key], 2, null, {}]);
+    await mei.refresh();
+    assert.deepEqual([(await mei.state(id)).key.n, texts(await mei.chart(id)).sort()], [2, ['One', 'Two']]);
+});
+
+test('a message arrives at once on a chart that another account on this device holds', async () => {
+    const [ana, leo] = await people('Ana', 'Leo');
+    const second = await browser('Leo 2', { device: leo });
+    await withMessages(ana);
+    const id = await sharedChart(ana, [leo, second]);
+    await second.refresh();
+    const { identityKey, alsoOf } = await leo.record(id);
+    assert.deepEqual([identityKey, alsoOf], [leo.key, [second.key]]);
+    await ana.openChart(id);
+    await watchSlowly(second);
+    await say(ana, 'Hello');
+    await new Promise(resolve => setTimeout(resolve, 120));
+    assert.deepEqual(texts(await leo.chart(id)), ['Hello']);
+});
+
+test('a refused message is tried again by the ordinary flush only, and later messages are fast again', async () => {
+    const [ana, leo] = await people('Ana', 'Leo');
+    await withMessages(ana);
+    const id = await sharedChart(ana, [leo]);
+    await ana.openChart(id);
+    await ana.addRow(id, 200, 6);
+    await ana.flush();
+    const { setTimeout: run } = ana.context;
+    ana.context.setTimeout = (callback, ms) => (ms > 1000 ? null : run(callback, ms));
+    const pushes = () => server.requests.filter(({ browser: name, path }) => name === ana.name && path === '/api/groups/push').length;
+    const settle = () => new Promise(resolve => setTimeout(resolve, 60));
+    const { fetch } = ana.context;
+    let refusing = true;
+    ana.context.fetch = async (url, options) => {
+        const response = await fetch(url, options);
+        if (!refusing || !url.endsWith('/push')) return response;
+        return new Response(JSON.stringify({ ...await response.json(), results: [{ status: 'quota' }] }), { status: 200 });
+    };
+    const before = pushes();
+    await say(ana, 'One');
+    await settle();
+    assert.equal(pushes() - before, 1);
+    for (const x of [300, 400]) {
+        await addRow(ana, x, 7);
+        await settle();
+    }
+    assert.equal(pushes() - before, 1);
+    refusing = false;
+    ana.context.setTimeout = run;
+    await ana.flush();
+    assert.deepEqual(Object.keys((await ana.record(id)).unsent), []);
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    ana.context.setTimeout = (callback, ms) => (ms > 1000 ? null : run(callback, ms));
+    const after = pushes();
+    await say(ana, 'Two');
+    await settle();
+    assert.equal(pushes() - after, 1);
+});
+
+test('a sent message makes no other tab of the sender fetch at once', async () => {
+    const [ana, leo] = await people('Ana', 'Leo');
+    await withMessages(ana);
+    const id = await sharedChart(ana, [leo]);
+    const tab = await new Browser(server, 'Ana tab', { privateKey: ana.privateKey, device: ana }).start();
+    await ana.openChart(id);
+    const heard = [];
+    await watchSlowly(tab);
+    server.listeners.set(`identity:${ana.identity.userId}`, [(event, data) => { if (event === 'groups_updated') { heard.push(...data.groups); tab.hear(data.groups); } }]);
+    await say(ana, 'Hello');
+    await new Promise(resolve => setTimeout(resolve, 500));
+    assert.deepEqual([heard.length > 0, heard.some(group => group.urgent)], [true, false]);
+    assert.deepEqual(server.requests.filter(request => request.browser === 'Ana tab' && request.path.startsWith('/api/groups')), []);
+});
+
+test('an edit alone is not announced as urgent and is not fetched early', async () => {
+    const [ana, leo] = await people('Ana', 'Leo');
+    const id = await sharedChart(ana, [leo]);
+    const { setTimeout: run } = leo.context;
+    const waits = [];
+    leo.context.setTimeout = (callback, ms) => { waits.push(ms); return ms > 1000 ? null : run(callback, ms); };
+    (await leo.load('static/Server/syncClient.js')).startSyncWatch(leo.identity);
+    server.listeners.set(`identity:${leo.identity.userId}`, [(event, data) => event === 'groups_updated' && leo.hear(data.groups)]);
+    await ana.addRow(id, 200, 6);
+    await ana.flush();
+    await new Promise(resolve => setTimeout(resolve, 200));
+    assert.deepEqual([(await leo.rows(id)).length, waits], [1, [2000]]);
 });
 
 test('the chart list counts messages by others until they are shown, only for who may edit', async () => {

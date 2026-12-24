@@ -61,7 +61,7 @@ async function page() {
     const mocks = {
         'ui/toaster.js': { createToast: ({ message }) => { toasts.push(message); } },
         'series/traceStyles.js': { showRenameSeriesModal: noop },
-        'series/entryVisibility.js': { offerToShowEntry: noop, offerToShowLatest: noop },
+        'series/entryVisibility.js': { offerToShowEntry: noop, offerToShowHidden: noop },
         'engine/liveChart.js': { getEngine: () => null },
     };
     const modules = new Map();

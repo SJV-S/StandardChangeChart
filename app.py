@@ -8,6 +8,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 import gallery_models  # noqa: F401  its tables are created with the others
 import group_models  # noqa: F401
+from cors import init_cors
 from models import init_db
 from extensions import limiter, socketio
 from telemetry import log_request
@@ -37,6 +38,8 @@ def may_connect(origin):
 
 
 socketio.init_app(app, cors_allowed_origins=may_connect)
+# Before the limiter, so that preflights don't count towards the rate limits.
+init_cors(app)
 limiter.init_app(app)
 
 # Must wrap after socketio.init_app so Socket.IO requests also get the client IP.
@@ -135,6 +138,12 @@ def ai_manual():
 @limiter.exempt
 def health():
     return jsonify(v=config.APP_VERSION), 200
+
+
+@app.route('/version.json')
+@limiter.exempt
+def version():
+    return jsonify(v=config.APP_VERSION)
 
 
 @app.route('/')

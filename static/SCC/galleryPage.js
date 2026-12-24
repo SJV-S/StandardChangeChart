@@ -1,13 +1,15 @@
 import { chartFromRecord } from './storage/chartStorage.js';
 import { putOwnChart } from './storage/newCharts.js';
 import { renderChartSvg } from './engine/snapshot.js';
-import { chartUrl, serverUrl } from './util/pages.js';
+import { chartUrl, currentGalleryId } from './util/pages.js';
+import { api } from '../Server/client-api.js';
 import { initServerSync, getActiveIdentity } from '../Server/init.js';
 
 const PHONE_SIDE_PX = 600;
+const UNPUBLISHED = 'This gallery isn\'t published anymore.';
 const SAVED_SHOWN_MS = 6000;
 const isPhone = matchMedia('(pointer: coarse) and (hover: none)').matches && Math.min(screen.width, screen.height) < PHONE_SIDE_PX;
-const galleryId = decodeURIComponent(location.pathname.split('/')[2] ?? '');
+const galleryId = currentGalleryId();
 const $ = id => document.getElementById(id);
 
 /** @type {{chart: string, name: string, labels: string[]}[]} */
@@ -28,7 +30,7 @@ function showMessage(text, { copyLink = false } = {}) {
 /** @param {string} chartId @returns {Promise<object>} */
 function recordOf(chartId) {
     if (!records.has(chartId)) {
-        records.set(chartId, fetch(serverUrl(`/api/galleries/${encodeURIComponent(galleryId)}/charts/${chartId}`)).then(response => {
+        records.set(chartId, api(`/api/galleries/${galleryId}/charts/${chartId}`, { isAsked: true }).then(response => {
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             return response.json();
         }).catch((err) => {
@@ -265,15 +267,19 @@ async function start() {
         });
         return;
     }
+    if (!galleryId) {
+        showMessage(UNPUBLISHED);
+        return;
+    }
     let response;
     try {
-        response = await fetch(serverUrl(`/api/galleries/${encodeURIComponent(galleryId)}/charts`));
+        response = await api(`/api/galleries/${galleryId}/charts`, { isAsked: true });
     } catch {
         showMessage('No connection. The gallery can\'t be shown.');
         return;
     }
     if (!response.ok) {
-        showMessage(response.status === 404 ? 'This gallery isn\'t published anymore.' : 'The gallery can\'t be shown right now. Try again later.');
+        showMessage(response.status === 404 ? UNPUBLISHED : 'The gallery can\'t be shown right now. Try again later.');
         return;
     }
     charts = (await response.json()).charts;

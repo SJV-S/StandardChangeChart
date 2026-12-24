@@ -10,6 +10,7 @@ import { shareSubIdentity } from '/static/Server/sharedIdentityLink.js';
 import { nowUnixSeconds } from '/static/SCC/util/dates.js';
 import { checkServer, getStatusText } from '/static/Server/onlineStatus.js';
 import { showInfoModal } from '/static/SCC/ui/infoModal.js';
+import { initAboutModal, showAboutModal } from '/static/SCC/ui/aboutModal.js';
 import { drawLifeHash } from '/static/SCC/util/lifehash.js';
 import { createToast, createConfirmToast, createTextInputDialog } from '/static/SCC/ui/toaster.js';
 import { openAccountLinkDialog } from '/static/SCC/ui/linkDialog.js';
@@ -47,7 +48,7 @@ function renderLastSaved() {
 }
 
 export const BACKUP_NOT_SAVED = 'The backup wasn\'t saved. Try again.';
-const NOT_A_BACKUP = 'This isn\'t a backup file.';
+const NOT_A_BACKUP = 'This isn\'t a backup file, or it\'s damaged.';
 const NO_LINK_MADE = 'No link was made. Check the connection and try again.';
 const RESTORE_STEPS = ['backup-import-section', 'restore-confirm', 'sync-confirm'];
 
@@ -155,6 +156,15 @@ function closeSettingsModal() {
 
     // Always land back on the settings panel next time the modal opens
     showSettingsPanel();
+}
+
+/** @param {KeyboardEvent} event */
+function closeOnEscape(event) {
+    if (event.key !== 'Escape' || document.getElementById('settings-modal').classList.contains('hidden')) return;
+    if (document.querySelector('[data-dialog], [data-toast] input, [data-toast] textarea')) return;
+    // The fields save when they lose focus.
+    document.activeElement?.blur();
+    closeSettingsModal();
 }
 
 async function performBackupImport(discardExisting) {
@@ -485,9 +495,16 @@ export function initSettingsModal(deps) {
 
     document.getElementById('settings-btn').addEventListener('click', openSettingsModal);
     document.getElementById('settings-close-btn').addEventListener('click', closeSettingsModal);
+    // Capture: a dialog on top closes on the same key press, and has to be seen before it is gone.
+    document.addEventListener('keydown', closeOnEscape, true);
     document.getElementById('settings-basics-btn').addEventListener('click', () => {
         closeSettingsModal();
         showInfoModal();
+    });
+    initAboutModal();
+    document.getElementById('settings-about-btn').addEventListener('click', () => {
+        closeSettingsModal();
+        showAboutModal();
     });
 
     document.getElementById('settings-modal').addEventListener('click', (e) => {
@@ -495,12 +512,9 @@ export function initSettingsModal(deps) {
     });
 
     document.getElementById('settings-sync-checkbox').addEventListener('change', ({ target }) => {
-        if (target.checked) {
-            setUserPreference(SERVER_USE, true);
-            return;
-        }
-        turnServerOff(target);
-        // Ticked until the user has confirmed.
+        if (target.checked) askToUseServer('settings');
+        else turnServerOff(target);
+        // Unchanged until the user has confirmed.
         showServerUse();
     });
 

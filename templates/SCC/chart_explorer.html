@@ -54,7 +54,10 @@ html {
 .table-row:hover .delete-btn,
 .chart-tile:hover .delete-btn,
 .table-row:hover .add-label-btn,
-.chart-tile:hover .add-label-btn,
+.chart-tile:hover .add-label-btn {
+    opacity: 1;
+}
+/* A browser without :has() drops the whole rule it is in. */
 .chart-item:has(:focus-visible) .delete-btn,
 .chart-item:has(:focus-visible) .add-label-btn {
     opacity: 1;
@@ -66,8 +69,11 @@ html {
 }
 .table-row:hover .row-select,
 .chart-tile:hover .row-select,
-.chart-item:has(:focus-visible) .row-select,
 .row-select:checked {
+    opacity: 1;
+    pointer-events: auto;
+}
+.chart-item:has(:focus-visible) .row-select {
     opacity: 1;
     pointer-events: auto;
 }
@@ -371,7 +377,7 @@ td.select-col {
             <label class="flex items-center gap-3 mb-3 cursor-pointer">
                 <input type="checkbox" id="settings-sync-checkbox" class="accent-brand w-4 h-4">
                 <span class="text-sm text-gray-700">Use our server</span>
-                <span data-icon="helpCircle" data-tooltip="Needed for your other devices, sharing, contacts and your phone. When it is off, the app doesn't contact our server. When it is on, encrypted copies of all charts are kept there. Your charts are private through encryption. By design, the server cannot read or recover them if you lose your account. Think of the server as a blind relay and not storage. Regular backups are therefore recommended."></span>
+                <span data-icon="helpCircle" data-tooltip="Needed for your other devices, sharing, contacts and your phone. When it is off, your charts and your account aren't sent there. The app still gets its pages, its updates and any public gallery you open from our server. The address of a chart's page holds the chart's random ID, but nothing else about it. When it is on, encrypted copies of all charts are kept there. Your charts are private through encryption. By design, the server cannot read or recover them if you lose your account. Think of the server as a blind relay and not storage. Regular backups are therefore recommended."></span>
             </label>
 
             <label class="flex items-center gap-3 mb-3 cursor-pointer">
@@ -444,7 +450,7 @@ td.select-col {
             <!-- Confirmation for existing charts (backup restore) -->
             <div id="sync-confirm" class="hidden mt-3">
                 <p class="text-sm text-gray-600 mb-4">
-                    <span class="font-semibold">Keep the <span id="sync-chart-count"></span> on this device?</span> Deleting covers all accounts on this device and can't be undone. Charts the server has for the restored account come back when it syncs.
+                    <span class="font-semibold">Keep the <span id="sync-chart-count"></span> on this device?</span> A chart that is also in the backup then keeps what you changed since, deletions included. Deleting covers all accounts on this device and can't be undone. Charts the server has for the restored account come back when it syncs.
                 </p>
                 <div class="flex gap-3">
                     <button id="sync-cancel-btn" class="flex-1 btn btn-secondary">
@@ -494,7 +500,7 @@ td.select-col {
         <div class="modal-footer mt-0 pt-4 border-t border-gray-100">
             <button id="settings-basics-btn" class="btn btn-quiet modal-footer-start -ml-4">App basics</button>
             <span id="settings-status" class="text-xs"></span>
-            <a href="{{ source_url }}" target="_blank" rel="noopener" class="btn btn-quiet">Source code</a>
+            <button id="settings-about-btn" class="btn btn-quiet" type="button">About</button>
         </div>
     </div>
 
@@ -591,27 +597,9 @@ td.select-col {
     </div>
 </div>
 
-<!-- Help Modal -->
-<div id="help-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
-    <div class="modal-shell max-w-sm mx-4">
-        <div class="modal-header">
-            <h3 class="modal-title">Ask an AI how to use this app</h3>
-            {{ modal_close('help-modal-close-btn') }}
-        </div>
-        <p>
-            Download this file and drop it into your preferred AI assistant, then ask it
-            any questions you like about how to use the app.
-        </p>
-        <div class="modal-footer">
-            <a id="help-download-btn"
-               href="{{ url_for('static', filename='SCC/scc-manual-ai-prompt.md') }}"
-               download="scc-manual-ai-prompt.md"
-               class="btn btn-primary">Download</a>
-        </div>
-    </div>
-</div>
-
+{% include "SCC/helpModal.html" %}
 {% include "SCC/infoModal.html" %}
+{% include "SCC/aboutModal.html" %}
 {% endblock %}
 
 {% block scripts %}

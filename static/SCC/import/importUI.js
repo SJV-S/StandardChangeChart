@@ -11,7 +11,8 @@ import {
     importToChartState,
     sampleValues,
     MAX_VALUE_COLUMNS,
-    ImportProblem
+    ImportProblem,
+    leftOutNotes
 } from './dataImport.js';
 import { icons } from '../ui/icons.js';
 import { attachTooltip } from '../ui/initIcons.js';
@@ -20,6 +21,7 @@ import { downloadFile } from '../util/download.js';
 import { openFilePicker } from '../util/filePicker.js';
 import { getActiveSiloId, getSiloCount, siloDisplayName, siloIdOf } from '../util/silos.js';
 import { chooseSilo, adoptSilo } from '../ui/siloControls.js';
+import { tellWhatIsNotShown } from '../ui/startDateModal.js';
 
 const COLUMNS_PER_PAGE = 6;
 const OTHER = 'other';
@@ -643,17 +645,16 @@ function keywordGuideHTML() {
 }
 
 function renderColumnNotes() {
-    const { columns, dateColumns, valueColumns, droppedValueColumns, hasHeaderRow } = fileData;
+    const { dateColumns, valueColumns, droppedValueColumns, hasHeaderRow } = fileData;
     const notes = [];
 
     if (dateColumns.length === 0) notes.push({ text: 'No column with dates was found.' });
 
-    const leftOut = columns.length - dateColumns.length - valueColumns.length - droppedValueColumns;
     if (valueColumns.length === 0) notes.push({ text: 'No columns with values were found.' });
 
-    const showDropped = valueColumns.length > 0 && leftOut > 0;
-    elements.droppedNote.textContent = showDropped ? `${leftOut} ${leftOut === 1 ? 'column' : 'columns'} dropped due to having no values.` : '';
-    elements.droppedNote.classList.toggle('hidden', !showDropped);
+    const leftOut = leftOutNotes(fileData);
+    elements.droppedNote.textContent = leftOut.join(' ');
+    elements.droppedNote.classList.toggle('hidden', !leftOut.length);
 
     if (droppedValueColumns > 0) notes.push({ text: `Only the first ${MAX_VALUE_COLUMNS} columns with values are shown.` });
     if (!hasHeaderRow) notes.push({ text: 'No header row found, so columns are named by their spreadsheet letter.' });
@@ -915,6 +916,7 @@ async function performImport() {
             message: `Imported ${plural(result.count, 'entry', 'entries')}`,
             duration: 5000,
         });
+        tellWhatIsNotShown(result.count, getActiveSiloId(chart));
 
         resetImportUI();
     } catch (err) {

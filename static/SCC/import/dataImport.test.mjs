@@ -8,7 +8,7 @@ const COUNTRY = { dayFirst: 'en-GB', monthFirst: 'en-US' };
 
 async function importer(locale = COUNTRY.monthFirst, file = 'dataImport.js') {
     class Format extends Intl.DateTimeFormat { constructor(_, options) { super(locale, options); } }
-    const context = vm.createContext({ console, structuredClone, crypto, Uint8Array, ArrayBuffer, Date, TextDecoder, Intl: { DateTimeFormat: Format, NumberFormat: Intl.NumberFormat, PluralRules: Intl.PluralRules }, document: { getElementById: () => null }, location: new URL('http://localhost/') });
+    const context = vm.createContext({ console, structuredClone, crypto, Uint8Array, ArrayBuffer, Date, TextDecoder, Intl: { DateTimeFormat: Format, NumberFormat: Intl.NumberFormat, PluralRules: Intl.PluralRules }, FileReader: class { readAsArrayBuffer({ bytes }) { this.onload({ target: { result: bytes } }); } }, document: { getElementById: () => null }, location: new URL('http://localhost/') });
     const library = (await readdir(new URL('static/lib/', ROOT))).find(name => /xlsx/i.test(name));
     vm.runInContext(await readFile(new URL(`static/lib/${library}`, ROOT), 'utf8'), context);
     const modules = new Map();
@@ -77,6 +77,23 @@ test('dates of an Excel file stay on their day', async () => {
     assert.deepEqual([days, counts], [['2024-1-15', '2024-1-16'], [4.5, 4.5]]);
 });
 
+test('a CSV date that does not exist is refused, not moved to another day', async () => {
+    const tool = await importer();
+    const { grid } = tool.readGrid(new Uint8Array(Buffer.from('Date,Count\n2026-02-28,1\n2026-02-30,2\n2026-04-31,3\n30-Feb-2026,4\n28-Feb-2026,5\n')), true);
+    const { days, refused } = cleaned(tool, grid.slice(1));
+    assert.deepEqual([days, refused], [['2026-2-28', '2026-2-28'], 3]);
+});
+
+test('days without a time go at noon, and times are kept', async () => {
+    const tool = await importer();
+    const hours = (...dates) => {
+        const { valid } = tool.cleanImportData(dates.map(date => ({ A: date, B: 1 })), { date: 'A', counts: { corrects: 'B' } });
+        return structuredClone(valid.map(row => new Date(row.timestamp * 1000).getHours()));
+    };
+    assert.deepEqual(hours('2026-09-01', '01.09.2026', '1-Sep-2026', '2026', 45306, new Date(2026, 8, 1)), [12, 12, 12, 12, 12, 12]);
+    assert.deepEqual(hours('05/01/2026 00:00', '05/01/2026 10:30'), [0, 10]);
+});
+
 test('a line width from someone else\'s chart can\'t put anything into the marker preview', async () => {
     const { markerPreviewSVG } = await importer(COUNTRY.monthFirst, 'importUI.js');
     const preview = lineWidth => markerPreviewSVG({ showLine: true, lineColor: '#000', markerColor: '#000', markerSymbol: 'circle', markerSize: 8, lineWidth });
@@ -84,4 +101,13 @@ test('a line width from someone else\'s chart can\'t put anything into the marke
     for (const hostile of ['1"/><a href="/sync/x">open</a>', ['"><b>'], { width: 2 }, null, undefined]) assert.equal(preview(hostile), plain);
     assert.match(preview(2.5), /stroke-width="2.5"/);
     assert.equal(preview('2.5'), preview(2.5));
+});
+
+test('a column that is left out says which cell could not be read', async () => {
+    const tool = await importer();
+    const notes = async text => structuredClone(tool.leftOutNotes(await tool.prepareImport({ name: 'x.csv', bytes: new Uint8Array(Buffer.from(text)) })));
+    assert.deepEqual(await notes('Date,Count\n2024-01-01,1\n2024-01-02,2\n'), []);
+    assert.deepEqual(await notes('Date,Count\n2024-01-01,1\n2024-01-02,2\nweek three,3\n'), ['"Date" can\'t be used: too many of its cells can\'t be read as a date, such as "week three".']);
+    assert.deepEqual(await notes('Date,Count\n2024-01-01,1\n2024-01-02,2\n2024-01-03,about three\n'), ['"Count" can\'t be used: too many of its cells can\'t be read as a number, such as "about three".']);
+    assert.deepEqual(await notes('Date,Count,Place,Empty\n2024-01-01,1,home,\n2024-01-02,2,school,\n'), ['2 columns left out: too few dates or numbers in them.']);
 });

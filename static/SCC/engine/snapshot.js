@@ -38,14 +38,15 @@ function scalable(markup, { width, height }) {
 /**
  * SVG of a chart, drawn at the chart's saved height: its plot area, or with `whole` all of it, credit lines included.
  * @param {object} state from chartFromRecord
- * @param {{whole?: boolean}} [options]
+ * @param {{whole?: boolean, toLatest?: boolean}} [options] `toLatest` also shows data later than the chart's window
  * @returns {string}
  */
-export function renderChartSvg(state, { whole = false } = {}) {
+export function renderChartSvg(state, { whole = false, toLatest = false } = {}) {
     const { holder, host, legend } = offscreenHost();
     const engine = new ChartEngine({ state, host, legend });
     try {
         engine.renderAt(state.containerHeight || THUMBNAIL_DEFAULT_HEIGHT);
+        if (toLatest) engine.widenToLatest();
         return whole ? scalable(engine.exportSvg(), engine.frame) : cropToPlot(engine.exportSvg(), engine.frame.plot);
     } finally {
         engine.destroy();

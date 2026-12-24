@@ -24,6 +24,7 @@ import { eventBus, EVENTS } from '../SCC/eventBus.js';
 import { createToast } from '../SCC/ui/toaster.js';
 
 const MIN_PUSH_INTERVAL_MS = 5000;
+const MESSAGE_PUSH_INTERVAL_MS = 1000;
 const MAX_ROUNDS = 4;
 // A chart that people are writing to moves on between reading it and posting a full state that has to cover everything.
 const MAX_CHANGE_ROUNDS = 8;
@@ -467,6 +468,7 @@ async function endGroup(record, how) {
             content: held.content && { ...held.content, shared: true, acceptingEdits: false },
         }));
         tellEveryTab(EVENTS.SYNC_CHART_UPDATED, { chartId: record.id });
+        tellEveryTab(EVENTS.SYNC_GROUPS_CHANGED, { group: record.group, chartId: record.id });
         return;
     }
     await dropChart(record, how);
@@ -772,24 +774,28 @@ function hasOwnEdits(held, content, taken) {
 }
 
 /**
- * Whether two copies of a chart hold different data, apart from row IDs and what the app itself keeps in them.
+ * Whether two copies of a chart hold different data, apart from row IDs, start dates and what the app itself keeps in them.
  * @param {object} a expanded
  * @param {object} b expanded
  * @returns {boolean}
  */
 export function differs(a, b) {
+    const valueOf = (key, value) => {
+        if (key.startsWith('["row",')) return value;
+        return key + (key === '["frame","silos"]' ? value.replace(/"startDate":("[^"]*"|null),?/g, '') : value);
+    };
     const values = chart => [...piecesOf(chart)].filter(([key]) => !/^\["(member|team|ownerName|tags|_createdAt)"/.test(key))
-        .map(([key, value]) => (key.startsWith('["row",') ? value : key + value)).sort().join('\n');
+        .map(([key, value]) => valueOf(key, value)).sort().join('\n');
     return values(a) !== values(b);
 }
 
 /** @param {object} identity @returns {string} where the meta store has its copies set aside */
-export const asideKey = identity => `aside:${identity.publicKey}`;
+const asideKey = identity => `aside:${identity.publicKey}`;
 
 /** @typedef {{why: 'protocol7'|'again'|'changed'|'backup', chart: object}} CopySetAside */
 
 /** @param {CopySetAside} a @param {CopySetAside} b @returns {boolean} */
-const isSameCopy = (a, b) => a.why === b.why && a.chart.id === b.chart.id && !differs(a.chart, b.chart);
+export const isSameCopy = (a, b) => a.why === b.why && a.chart.id === b.chart.id && !differs(a.chart, b.chart);
 
 /** Keep a replaced copy until the user says whether to make a chart of it. */
 export async function setAside(chart, why, identity) {
@@ -1335,7 +1341,7 @@ const flushStates = new Map();
 function flushState(identity) {
     let state = flushStates.get(identity.userId);
     if (!state) {
-        state = { identity, running: null, again: false, timer: null, lastPushAt: 0, warned: new Set(), notAsked: new Set() };
+        state = { identity, running: null, again: false, timer: null, lastPushAt: 0, pushing: Promise.resolve(), messageTimer: null, lastMessagesAt: 0, messagesHeld: false, warned: new Set(), notAsked: new Set() };
         flushStates.set(identity.userId, state);
     }
     state.identity = identity;
@@ -1380,7 +1386,7 @@ export function flush(identity) {
                 state.again = false;
                 const pause = state.lastPushAt + MIN_PUSH_INTERVAL_MS - Date.now();
                 if (pause > 0) await new Promise(resolve => setTimeout(resolve, pause));
-                if (!await flushOnce(identity, state) && !state.again) break;
+                if (!await pushInTurn(state, () => flushOnce(identity, state)) && !state.again) break;
             }
             if ((await sendContactRequests(identity, state.notAsked)).has('too_many')) warnOnce(state, 'too_many', TOO_MANY_ASKED);
         } catch (err) {
@@ -1393,12 +1399,51 @@ export function flush(identity) {
     return state.running;
 }
 
-/** @returns {Promise<boolean>} whether another round is needed */
-async function flushOnce(identity, state) {
+/** One push at a time, so that no change goes out twice. */
+function pushInTurn(state, push) {
+    const run = state.pushing.then(push);
+    state.pushing = run.catch(() => {});
+    return run;
+}
+
+/** @param {object} identity @returns {Promise<void>} once the pushes under way have been answered and noted */
+export const pushesUnderWay = identity => flushState(identity).pushing;
+
+const isMessageKey = key => key.startsWith('["note",');
+
+/**
+ * Send the unsent chat messages ahead of everything else. Once some can't go, they are left to `flush` until it has sent them.
+ * @param {object} identity
+ */
+export function sendMessagesSoon(identity) {
+    if (!isInitialized(identity) || !isSyncEnabled()) return;
+    const state = flushState(identity);
+    if (state.messagesHeld) return;
+    state.messageTimer ??= setTimeout(() => {
+        state.messageTimer = null;
+        pushInTurn(state, async () => {
+            await loadServerClock();
+            const entries = await unsentEntries(identity, isMessageKey);
+            if (!entries.length) return;
+            state.lastMessagesAt = Date.now();
+            state.messagesHeld = true;
+            const { results } = await pushItems(entries.map(e => e.item), identity);
+            for (const [i, { status, id }] of results.entries()) if (status === 'ok') await markSent(entries[i].holder, entries[i].sent, id);
+            state.messagesHeld = results.some(({ status }) => status !== 'ok');
+        }).catch(err => console.warn('[Sync] Messages wait for the next flush:', err));
+    }, Math.max(state.lastMessagesAt + MESSAGE_PUSH_INTERVAL_MS - Date.now(), 0));
+}
+
+/**
+ * @param {object} identity
+ * @param {(key: string) => boolean} [test] which pieces to send
+ * @returns {Promise<{item: object, sent: Map<string, Array>, holder: import('./groupStore.js').Holder, group: string}[]>}
+ */
+async function unsentEntries(identity, test = () => true) {
     const teams = await teamsOf(identity);
     const entries = [];
     for (const row of await recordsOf(identity)) {
-        if (row.ended || ['behind', 'schema', 'forked'].includes(row.stopped) || !Object.keys(row.unsent).length) continue;
+        if (row.ended || ['behind', 'schema', 'forked'].includes(row.stopped) || !Object.keys(row.unsent).some(test)) continue;
         const role = roleIn(row, teams);
         if (!canWrite(role) || !row.keys[stateOf(row).key.id]) continue;
         const holder = holderOf(row);
@@ -1408,13 +1453,25 @@ async function flushOnce(identity, state) {
             lowerFutureVersions(content, unsent);
             return { record: newest, content };
         });
-        for (const entry of await piecesEntries(record, new Map(Object.entries(record.unsent)), { identity, schema: CURRENT_SCHEMA_VERSION, via: viaFor(record, teams) })) {
-            entries.push({ ...entry, holder, group: record.group });
+        const pieces = new Map(Object.entries(record.unsent).filter(([key]) => test(key)));
+        for (const entry of await piecesEntries(record, pieces, { identity, schema: CURRENT_SCHEMA_VERSION, via: viaFor(record, teams) })) {
+            const item = [...entry.sent.keys()].some(isMessageKey) ? { ...entry.item, urgent: true } : entry.item;
+            entries.push({ ...entry, item, holder, group: record.group });
         }
     }
-    if (!entries.length) return false;
+    return entries;
+}
+
+/** @returns {Promise<boolean>} whether another round is needed */
+async function flushOnce(identity, state) {
+    const entries = await unsentEntries(identity);
+    if (!entries.length) {
+        state.messagesHeld = false;
+        return false;
+    }
     state.lastPushAt = Date.now();
     const { results } = await pushItems(entries.map(e => e.item), identity);
+    state.messagesHeld = results.some(({ status }, i) => status !== 'ok' && entries[i].item.urgent);
     state.lastPushAt = Date.now();
     const behind = new Map();
     for (const [i, result] of results.entries()) {

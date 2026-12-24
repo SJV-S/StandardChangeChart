@@ -5,6 +5,7 @@ import { getEngine } from '../engine/liveChart.js';
 import { createToast, createConfirmToast } from '../ui/toaster.js';
 import { isSeriesShown } from '../ui/customLegend.js';
 import { maxYDecadeSpan, Y_LIMIT } from '../ui/dimensionsModal.js';
+import { moveStartDate } from '../ui/startDateModal.js';
 import { adjustDateByChartUnit, dateToXPosition, createDate, internalToUserDate, timestampToDate, userToInternalDate } from '../util/dates.js';
 import { resolveSilo, isXInSilo, isDistributionMode, siloIdOf } from '../util/silos.js';
 
@@ -168,7 +169,7 @@ function applyFix({ date, siloId, dates, yDecades }, keepEntryDate) {
     const engine = getEngine();
     if (!engine) return;
     if (dates?.startDate) {
-        keepEntryDate(() => eventBus.emit(EVENTS.DATA_START_DATE_CHANGED, { date: dates.startDate, siloId }));
+        keepEntryDate(() => moveStartDate(dates.startDate, siloId));
         engine.panToShow(dateToXPosition(chartState, date, resolveSilo(chartState, siloId)));
     } else if (dates) {
         engine.panToShow(dates.x);
@@ -233,23 +234,35 @@ export function offerToShowEntry({ date, siloId, timing, counts }, keepEntryDate
 const declinedCharts = () => JSON.parse(localStorage.getItem(DECLINED_KEY) ?? '[]');
 
 /**
- * Entries made on another device can lie after the chart's last day, where nothing is drawn. Ask whether to move the chart to them.
- * @param {(change: Function) => void} keepEntryDate
+ * Entries made on another device can lie before the chart's first day or after its last, where nothing is drawn.
+ * Old ones that were left out on purpose, such as by an import, aren't asked about.
+ * @returns {{date: Date, siloId: number, startDate: Date, end: string}|null}
  */
-export function offerToShowLatest(keepEntryDate) {
-    const { id, hasTimestamps, series: { xValues, siloIds } } = chartState;
-    if (!getEngine()?.frame || notice?.isConnected || !hasTimestamps || !xValues.length || isDistributionMode(chartState) || declinedCharts().includes(id)) return;
-    const latest = xValues.reduce((best, x, i) => (x > xValues[best] ? i : best), 0);
-    const date = timestampToDate(xValues[latest]);
-    const siloId = siloIdOf(siloIds[latest]);
-    const silo = resolveSilo(chartState, siloId);
-    if (!silo?.startDate || !(dateToXPosition(chartState, date, silo) >= silo.endX)) return;
-    // Old data that was left out on purpose, such as by an import, isn't asked about.
-    if (date < adjustDateByChartUnit(chartState, new Date(), -RECENT_UNITS)) return;
-    const startDate = startDateShowing(date, silo);
-    if (!startDate) return;
+function recentOffChart() {
+    const { series: { xValues, siloIds } } = chartState;
+    const since = adjustDateByChartUnit(chartState, new Date(), -RECENT_UNITS);
+    const recent = xValues.map((x, i) => ({ date: timestampToDate(x), siloId: siloIdOf(siloIds[i]) }))
+        .filter(({ date }) => date >= since).sort((a, b) => a.date - b.date);
+    const offChart = (entry, isOff) => {
+        const silo = entry && resolveSilo(chartState, entry.siloId);
+        return !!silo?.startDate && isOff(dateToXPosition(chartState, entry.date, silo), silo);
+    };
+    const latest = recent.at(-1);
+    const isAfter = offChart(latest, (x, silo) => x >= silo.endX);
+    const entry = isAfter ? latest : recent.find(candidate => offChart(candidate, (x, silo) => x <= silo.startX));
+    const startDate = entry && startDateShowing(entry.date, resolveSilo(chartState, entry.siloId));
+    return startDate ? { ...entry, startDate, end: isAfter ? 'after its last day' : 'before its first day' } : null;
+}
+
+/** @param {(change: Function) => void} keepEntryDate */
+export function offerToShowHidden(keepEntryDate) {
+    const { id, hasTimestamps } = chartState;
+    if (!getEngine()?.frame || notice?.isConnected || !hasTimestamps || isDistributionMode(chartState) || declinedCharts().includes(id)) return;
+    const found = recentOffChart();
+    if (!found) return;
+    const { date, siloId, startDate, end } = found;
     notice = createConfirmToast({
-        message: 'This chart has entries after its last day. Move the chart so that you can see them?',
+        message: `This chart has entries ${end}. Move the chart so that you can see them?`,
         onYes: () => { if (chartState.id === id) applyFix({ date, siloId, dates: { startDate }, yDecades: null }, keepEntryDate); },
         onNo: () => localStorage.setItem(DECLINED_KEY, JSON.stringify([...declinedCharts(), id])),
     });

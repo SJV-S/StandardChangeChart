@@ -20,7 +20,7 @@ ident = scc.load_identity()
 path = "/api/activity?since=2026-12-01"
 timestamp = str(int(time.time()))
 signature = sign_schnorr(f"GET\n{path}\n{timestamp}".encode(), ident)
-request = urllib.request.Request(ident["serverUrl"] + path, headers={"X-Timestamp": timestamp, "X-Signature": signature})
+request = urllib.request.Request(scc.api_server(ident["serverUrl"]) + path, headers={"X-Timestamp": timestamp, "X-Signature": signature})
 with urllib.request.urlopen(request, timeout=60) as response:
     tables = json.load(response)
 ```

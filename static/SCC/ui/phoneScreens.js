@@ -1,4 +1,6 @@
 import { escapeHtml } from '../util/dom.js';
+import { formatDateTime } from '../util/dates.js';
+import { MAX_MESSAGE_LENGTH } from '../storage/messages.js';
 
 // What the phone page shows, drawn from its state. `data-act` names what a press does (phonePage.js).
 
@@ -15,6 +17,8 @@ const ICONS = {
     charts: 'M4 4v16h16M8 15l3-4 3 2 5-7',
     contacts: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',
     trash: 'M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16',
+    chat: 'M8 10h8M8 14h5M21 12c0 4.4-4 8-9 8a9.9 9.9 0 01-4-.8L3 20l1.3-3.9A7.6 7.6 0 013 12c0-4.4 4-8 9-8s9 3.6 9 8z',
+    pencil: 'M15.2 5.2l3.6 3.6M4 20l4.5-1 10.3-10.3a2.5 2.5 0 00-3.5-3.5L5 15.5 4 20z',
     waiting: 'M7 18h10a4 4 0 00.9-7.9A6 6 0 006.3 9.2 4.5 4.5 0 007 18zM4 4l16 16',
 };
 /** @param {keyof ICONS} name @param {string} [size] @returns {string} */
@@ -35,10 +39,12 @@ const ROUND = 'rounded-full shrink-0 bg-gray-100 [image-rendering:pixelated]';
 /** @param {string} label @param {string} act @param {{kind?: keyof KINDS, value?: string, off?: boolean}} [options] @returns {string} */
 const button = (label, act, { kind = 'secondary', value = '', off = false } = {}) => `<button type="button" class="${KINDS[kind]}" data-act="${act}" data-value="${escapeHtml(value)}"${off ? ' disabled' : ''}>${escapeHtml(label)}</button>`;
 
-/** @param {string} title @returns {string} */
-const titleRow = title => `<div class="shrink-0 flex items-center gap-1 h-14 pl-2 pr-5">
+const NEW_DOT = '<span class="shrink-0 w-2.5 h-2.5 rounded-full bg-amber-500" role="img" aria-label="New messages"></span>';
+
+/** @param {string} title @param {string} [end] what goes on the right @returns {string} */
+const titleRow = (title, end = '') => `<div class="shrink-0 flex items-center gap-1 h-14 pl-2 ${end ? 'pr-2' : 'pr-5'}">
     <button type="button" data-act="back" aria-label="Back" class="flex items-center justify-center w-11 h-11 shrink-0 rounded-md active:bg-gray-100">${icon('back')}</button>
-    <h1 class="m-0 min-w-0 truncate text-xl leading-7 font-semibold">${escapeHtml(title)}</h1></div>`;
+    <h1 class="m-0 min-w-0 truncate text-xl leading-7 font-semibold">${escapeHtml(title)}</h1>${end}</div>`;
 
 /** @param {object} state @returns {string} whose phone this is, on every screen */
 export const topBar = ({ account, waiting }) => `<button type="button" data-act="accounts" data-top-bar class="shrink-0 flex items-center gap-3 w-full px-5 pb-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] border-b border-gray-200 bg-white text-left">
@@ -60,12 +66,12 @@ const emptyNote = text => `<p class="m-0 px-8 py-16 text-center text-lg leading-
 const lastEntryHtml = ({ lastEntry, isCurrent }) => `<span class="block truncate leading-5 ${isCurrent ? 'text-brand-hover font-semibold' : 'text-gray-500'}">${escapeHtml(lastEntry)}</span>`;
 
 const chartRow = chart => `<button type="button" data-act="open" data-value="${escapeHtml(chart.id)}" data-name="${escapeHtml(chart.searchText)}" class="flex items-center gap-3 w-full min-h-[76px] text-left border-b border-gray-100 active:bg-gray-50">
-    <span class="flex-1 min-w-0"><span class="block truncate text-lg leading-6 font-semibold">${escapeHtml(chart.name)}</span><span class="block mt-0.5 text-[15px]">${lastEntryHtml(chart)}</span></span>
+    <span class="flex-1 min-w-0"><span class="flex items-center gap-2"><span class="min-w-0 truncate text-lg leading-6 font-semibold">${escapeHtml(chart.name)}</span>${chart.newMessages ? NEW_DOT : ''}</span><span class="block mt-0.5 text-[15px]">${lastEntryHtml(chart)}</span></span>
     ${chart.note ? `<span class="max-w-[40%] truncate text-[15px] text-gray-500">${escapeHtml(chart.note)}</span>` : ''}</button>`;
 
 const chartTile = chart => `<button type="button" data-act="open" data-value="${escapeHtml(chart.id)}" data-name="${escapeHtml(chart.searchText)}" class="min-w-0 overflow-hidden rounded-lg border border-gray-200 bg-white text-left active:border-brand">
     <span class="block h-[104px] p-1 bg-gray-50 border-b border-gray-100"><img class="chart-thumb invisible block w-full h-full object-contain" data-id="${escapeHtml(chart.id)}" alt=""></span>
-    <span class="block px-2.5 pt-2 pb-2.5"><span class="block truncate text-base leading-[22px] font-semibold">${escapeHtml(chart.name)}</span><span class="block text-sm">${lastEntryHtml(chart)}</span></span></button>`;
+    <span class="block px-2.5 pt-2 pb-2.5"><span class="flex items-center gap-1.5"><span class="min-w-0 truncate text-base leading-[22px] font-semibold">${escapeHtml(chart.name)}</span>${chart.newMessages ? NEW_DOT : ''}</span><span class="block text-sm">${lastEntryHtml(chart)}</span></span></button>`;
 
 function chartsScreen(state) {
     const view = (pictures, name, label) => `<button type="button" data-act="view" data-value="${pictures ? 'pictures' : 'list'}" aria-label="${label}" aria-pressed="${state.pictures === pictures}" class="flex items-center justify-center w-12 h-11 rounded-md text-gray-500 aria-pressed:bg-white aria-pressed:text-gray-700 aria-pressed:shadow-sm">${icon(name, 'w-5 h-5')}</button>`;
@@ -104,10 +110,21 @@ const entryRow = entry => (entry.isDeleted
 export const entryRows = ({ rows, hasMore }) => `<h2 class="${HEADING} px-5 pt-5">Entries so far</h2>${rows.length ? '' : '<p class="m-0 px-5 py-3 text-base text-gray-500">None yet.</p>'}`
     + rows.map((entry, i) => (entry.period === rows[i - 1]?.period ? '' : `<h3 class="m-0 px-5 pt-4 pb-1 text-[15px] leading-5 font-semibold text-gray-500">${escapeHtml(entry.period)}</h3>`) + entryRow(entry)).join('') + (hasMore ? `<div class="p-5">${button('Earlier entries', 'more')}</div>` : '');
 
-function enterScreen({ sub: form }) {
+const TITLE_BUTTON = 'flex items-center gap-1.5 h-11 px-2 shrink-0 rounded-md text-[17px] font-semibold text-gray-700 active:bg-gray-100';
+
+const viewButton = `<button type="button" data-act="look" aria-label="View chart" class="${TITLE_BUTTON}">${icon('charts')}View</button>`;
+
+/** @param {object} form @param {object[]} charts @returns {string} the way to the chat of a shared chart */
+function chatButton({ chartId, shared }, charts) {
+    if (!shared) return '';
+    const isNew = charts.find(chart => chart.id === chartId)?.newMessages > 0;
+    return `<button type="button" data-act="chat" class="${TITLE_BUTTON}">${icon('chat')}Chat${NEW_DOT.replace('<span ', `<span data-chat-dot${isNew ? '' : ' hidden'} `)}</button>`;
+}
+
+function enterScreen({ sub: form, charts }) {
     const silos = form.silos.length < 2 ? '' : `<label><span class="${LABEL}">Silo</span><select data-change="silo" class="select w-full h-[52px] text-lg">${form.silos.map(({ id, name }) => `<option value="${id}"${id === form.siloId ? ' selected' : ''}>${escapeHtml(name)}</option>`).join('')}</select></label>`;
     const timing = !form.timed ? '' : `<div><span class="${LABEL}">Timing</span><div class="grid grid-cols-2 gap-3">${timeField('minutes', 'min', form.minutes)}${timeField('seconds', 'sec', form.seconds)}</div></div>`;
-    return `${titleRow(form.name)}<main class="${SCROLLS} scroll-pb-24" data-scroll>
+    return `${titleRow(form.name, `<span class="ml-auto flex shrink-0">${viewButton}${chatButton(form, charts)}</span>`)}<main class="${SCROLLS} scroll-pb-24" data-scroll>
         <div class="grid grid-cols-1 gap-4 px-5 pt-1">
             <h2 class="${HEADING}">New entry</h2>
             <div class="flex gap-2">${dateField(form)}</div>${silos}
@@ -189,10 +206,37 @@ const youScreen = ({ sub }) => question({
         ${sub.accounts.slice(1).map(({ name, picture }) => `<div class="mt-3 flex items-center gap-2.5"><img src="${picture}" alt="" class="w-8 h-8 ${ROUND}"><span class="min-w-0 truncate">${escapeHtml(name)}</span></div>`).join('')}</div>`,
 }, button('Yes, connect', 'take', { kind: 'primary' }), button('No', 'back'));
 
+/** The chat itself is one element that stays (phonePage.js), so that what is being written survives the screen being drawn again. */
+const chatScreen = ({ sub }) => `${titleRow(sub.name)}<div data-chat class="flex-1 min-h-0 flex flex-col"></div>`;
+
+const lookScreen = ({ sub }) => `${titleRow(sub.name)}<main data-picture class="relative flex-1 min-h-0 overflow-hidden touch-none">
+    <img alt="${escapeHtml(sub.name)}" class="invisible absolute left-0 top-0 max-w-none origin-top-left pointer-events-none"></main>`;
+
+const MESSAGE_ACTION = 'flex items-center justify-center w-11 h-11 shrink-0 rounded-md text-gray-500 active:bg-gray-100';
+
+/** @type {import('./chatPane.js').MessageHtml} */
+export function chatMessageHtml({ id, text, timestamp, edited }, { name, picture, mine, isNew, isEditing }) {
+    const action = (act, label, name) => `<button type="button" class="${MESSAGE_ACTION}" data-act="${act}" data-value="${escapeHtml(String(id))}" aria-label="${label} message">${icon(name, 'w-5 h-5')}</button>`;
+    const actions = mine && !isEditing ? `<span class="ml-auto -mr-2 flex">${action('edit', 'Edit', 'pencil')}${action('remove', 'Delete', 'trash')}</span>` : '';
+    const body = isEditing
+        ? `<form class="grid gap-2 mt-2" data-edit>
+            <textarea class="${FIELD} block h-28 px-3 py-2 text-[17px] leading-6 resize-none" maxlength="${MAX_MESSAGE_LENGTH}" aria-label="Message"></textarea>
+            <div class="text-sm text-gray-500 text-right empty:hidden" role="status" data-left></div>
+            <div class="grid grid-cols-2 gap-3">${button('Cancel', 'cancel')}<button type="submit" class="${KINDS.primary}">Save</button></div></form>`
+        : `<p class="m-0 mt-1.5 text-[17px] leading-6 whitespace-pre-wrap [overflow-wrap:anywhere] select-text">${escapeHtml(String(text ?? ''))}</p>`;
+    return `<div class="py-3 border-b border-gray-100">
+        <div class="flex items-center gap-2.5 min-h-11"><img src="${picture}" alt="" class="w-9 h-9 ${ROUND}">
+            <div class="flex-1 min-w-0"><div class="flex items-center gap-2"><span class="min-w-0 truncate text-base leading-[22px] font-semibold">${escapeHtml(name)}</span>${isNew ? NEW_DOT : ''}</div>
+                <div class="text-sm leading-5 text-gray-500">${formatDateTime(Number(timestamp))}${edited ? ', edited' : ''}</div></div>${actions}
+        </div>${body}</div>`;
+}
+
+export const NO_MESSAGES = '<p class="m-0 py-12 text-center text-lg leading-7 text-gray-500">No messages yet.</p>';
+
 /** @type {Record<string, (state: object) => string>} */
 const SCREENS = {
     charts: chartsScreen, enter: enterScreen, contacts: contactsScreen, contact: contactScreen, accounts: accountsScreen,
-    scan: scanScreen, paste: pasteScreen, add: addScreen, give: giveScreen, start: startScreen, you: youScreen,
+    scan: scanScreen, paste: pasteScreen, add: addScreen, give: giveScreen, start: startScreen, you: youScreen, chat: chatScreen, look: lookScreen,
 };
 
 /** @param {string} screen @param {object} state @returns {string} */

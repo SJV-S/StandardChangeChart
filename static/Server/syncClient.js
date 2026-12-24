@@ -1,12 +1,12 @@
-import { flush, isInitialized, refreshAll as refreshGroups } from './groupSync.js';
-import { recordsOf } from './groupStore.js';
+import { flush, identityHolding, isInitialized, pushesUnderWay, refreshAll as refreshGroups, refreshChart } from './groupSync.js';
+import { chartRecords, recordsOf } from './groupStore.js';
 import { switchCharts } from './protocol7.js';
 import { connectedUserIds, connectIdentity, disconnectIdentity } from './identitySocket.js';
 import { isSyncEnabled, SERVER_USE } from './init.js';
 import { isFromProtocol7 } from '../SCC/storage/pieces.js';
 import { eventBus, EVENTS } from '../SCC/eventBus.js';
 
-export { flush, identityFor, identityHolding, isInitialized, PRIVATE_PUSH_DELAY_MS, refreshChart, renameIdentity, scheduleFlush } from './groupSync.js';
+export { flush, identityFor, identityHolding, isInitialized, PRIVATE_PUSH_DELAY_MS, refreshChart, renameIdentity, scheduleFlush, sendMessagesSoon } from './groupSync.js';
 
 // Socket news is gathered for this long, so that a busy team costs one request and not one per entry.
 const GATHER_NEWS_MS = 2000;
@@ -47,11 +47,14 @@ export function followGroups(identity, onConnect) {
     const news = new Map();
     let hasContactRequests = false;
     let timer = null;
+    let urgent = Promise.resolve();
+    const fetchedEarly = new Set();
     const takeSoon = () => {
         timer ??= setTimeout(() => {
             timer = null;
-            const [gathered, asked] = [[...news.values()], hasContactRequests];
+            const [gathered, asked] = [[...news.values()], hasContactRequests || fetchedEarly.size > 0];
             news.clear();
+            fetchedEarly.clear();
             hasContactRequests = false;
             takeNews(gathered, asked, identity).catch(err => console.warn('[Sync] Refresh failed:', err));
         }, GATHER_NEWS_MS);
@@ -59,6 +62,9 @@ export function followGroups(identity, onConnect) {
     connectIdentity(identity, (groups) => {
         for (const group of groups) news.set(group.group, group);
         takeSoon();
+        for (const group of groups.filter(g => g.urgent)) {
+            urgent = urgent.then(() => takeUrgent(group, identity, () => { fetchedEarly.add(group.group); takeSoon(); })).catch(err => console.warn('[Sync] Refresh failed:', err));
+        }
     }, onConnect, () => {
         hasContactRequests = true;
         takeSoon();
@@ -80,12 +86,26 @@ export function startSyncWatch(identity) {
     });
 }
 
+const isBehind = ({ last, answers }, record) => !(last <= record?.position && answers === record.answers);
+
+/** Fetch one chart that has a new message, without waiting for this browser's own changes to go out. */
+async function takeUrgent(news, identity, onFetch) {
+    const find = async () => (await chartRecords()).find(r => r.group === news.group && !r.ended && (r.identityKey === identity.publicKey || r.alsoOf?.includes(identity.publicKey)));
+    const holder = await identityHolding(await find(), identity);
+    if (holder) await pushesUnderWay(holder);
+    const record = await find();
+    if (!record || !isBehind(news, record)) return;
+    // The refresh that follows the news does more than fetch, so it still has to come.
+    onFetch();
+    await refreshChart(record.id, identity);
+}
+
 /** Fetch only when something other than this browser's own last push changed. */
-async function takeNews(news, hasContactRequests, identity) {
+async function takeNews(news, mustRefresh, identity) {
     await flush(identity).catch(err => console.warn('[Sync] Flush failed:', err));
     const held = new Map((await recordsOf(identity)).filter(r => !r.ended).map(r => [r.group, r]));
-    const behind = news.filter(({ group, last, answers }) => !(last <= held.get(group)?.position && answers === held.get(group).answers));
-    if (behind.length || hasContactRequests) await refreshAll(identity);
+    const behind = news.filter(group => isBehind(group, held.get(group.group)));
+    if (behind.length || mustRefresh) await refreshAll(identity);
 }
 
 export function stopSyncWatch() {

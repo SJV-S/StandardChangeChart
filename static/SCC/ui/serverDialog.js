@@ -19,6 +19,7 @@ const NEEDED_FOR = {
     agent: 'Agents reach your charts through our server.',
     gallery: 'Galleries are on our server. We, and anyone with the link, can read the charts you publish.',
     publicLink: 'The image is on our server. We, and anyone with the link, can see it.',
+    settings: 'Needed for your other devices, sharing, contacts and your phone.',
     feedback: 'Feedback is sent to our server. We read your text, but don\'t keep who sent it.',
     change: 'This needs our server.',
 };
@@ -94,7 +95,7 @@ export async function tellServerIsOff() {
         return;
     }
     createConfirmToast({
-        message: `You had sync turned off. The app now doesn't contact our server at all, so your shared charts, contacts and teams have stopped updating.${publishedStays(needs)}`,
+        message: `You had sync turned off. The app no longer sends your charts or changes to our server, so your shared charts, contacts and teams have stopped updating.${publishedStays(needs)}`,
         yesLabel: 'Use our server',
         noLabel: 'Keep it off',
         position: 'top-right',

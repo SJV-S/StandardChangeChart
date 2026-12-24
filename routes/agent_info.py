@@ -22,6 +22,7 @@ PROTOCOL_PATH = f'{INFO_PATH}/protocol'
 CHART_SCHEMA_PATH = f'{INFO_PATH}/chart-schema'
 SKILL_ARCHIVE_PATH = '/api/agent-skill'
 SKILL_ARCHIVE_NAME = 'scc-agent-skills.zip'
+API_BASE_URL = '/'
 ZIP_EPOCH = (1980, 1, 1, 0, 0, 0)
 RELATIVE_IMPORT = re.compile(r"""(?:\bfrom|\bimport)\s*['"](\.{1,2}/[^'"]+)['"]""")
 
@@ -308,6 +309,7 @@ def build_agent_info(protocol_version, accepted_protocol_versions):
         ],
         'agentSkills': agent_skills(),
         'connection': {
+            'baseUrl': API_BASE_URL,
             'protocol': protocol_summary(protocol_version, accepted_protocol_versions),
             'changesPerMinute': config.PER_KEY_WRITE_LIMIT_PER_MINUTE,
             'requestsPerMinute': config.PER_KEY_READ_LIMIT_PER_MINUTE,
@@ -330,8 +332,9 @@ def build_protocol_info(protocol_version, accepted_protocol_versions):
         'appVersion': config.APP_VERSION,
         'overview': INFO_PATH,
         'connection': {
-            'baseUrl': '/',
-            'urlResolution': 'Resolve relative URLs against the origin serving this document.',
+            'baseUrl': API_BASE_URL,
+            'urlResolution': 'Send API requests to baseUrl, which may be another host than this one. Resolve it, and every other relative URL, '
+                             'against the origin serving this document: the agent documents, the skill, /static/ and links people open stay there.',
             'discoveryRequiresAuthentication': False,
             'transport': 'HTTPS with JSON request and response bodies',
             'protocol': protocol_summary(protocol_version, accepted_protocol_versions),
@@ -431,10 +434,11 @@ def build_protocol_info(protocol_version, accepted_protocol_versions):
                 'push': {
                     'method': 'POST', 'path': '/api/groups/push',
                     'body': 'items, at most 100: {type: "owner", state, keys?, full?, protocol7_rev?}, which builds on the state its prev names '
-                            '(null makes the group); {type: "pieces", entry}; {type: "accept", accept}; {type: "leave", leave}; {type: "refuse", '
+                            '(null makes the group); {type: "pieces", entry, urgent?: true}; {type: "accept", accept}; {type: "leave", leave}; {type: "refuse", '
                             'group, npub}; {type: "compact", group, covers}, right after a full state; {type: "team_state", by, state, keys?}, a '
                             'team state a restored server lost; {type: "contact_request", request: {text, sig}}; {type: "contact_answer", npub, declined?: true}, '
-                            'your answer to the request of npub.',
+                            'your answer to the request of npub. urgent is for chat messages: the socket event groups_updated passes it on to '
+                            'everyone but the sender, and their apps then fetch that chart at once.',
                     'returns': 'epoch, now and results in item order: {status: "ok", id?, gv?} or a refusal. The HTTP status is 200 even when '
                                'an item is refused.',
                     'refusals': {

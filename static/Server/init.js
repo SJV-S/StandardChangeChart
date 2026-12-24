@@ -6,7 +6,7 @@ import {
 } from './crypto.js';
 import { eventBus, EVENTS } from '../SCC/eventBus.js';
 import { openChartsDb, CHARTS, SYNC } from './chartsDb.js';
-import { onPhonePage, onWelcomePage, serverUrl } from '../SCC/util/pages.js';
+import { onPhonePage, onWelcomePage, apiUrl } from '../SCC/util/pages.js';
 import { PROTOCOL_VERSION } from './client-api.js';
 
 const DB_NAME    = 'SCC_Identity';
@@ -264,7 +264,7 @@ async function postServerMigration(identity) {
     if (!isSyncEnabled()) throw new Error('the server is turned off');
     const oldKey = identity.legacyKeys.signingPublicKey;
     const text = migrationText(oldKey, identity.publicKey);
-    const response = await fetch(serverUrl('/api/identity/migrate'), {
+    const response = await fetch(apiUrl('/api/identity/migrate'), {
         method: 'POST',
         headers: { 'X-TC2-Version': PROTOCOL_VERSION, 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -405,6 +405,7 @@ export async function createPrimaryIdentity(displayName, useCase) {
     const identity = identityRecord(keys, displayName, useCase, { primary: true, active: true });
     const chosen = await db.get(STORE_META, 'user_preferences');
     const tx = db.transaction([STORE_IDENTITIES, STORE_META], 'readwrite');
+    for (const rec of await tx.objectStore(STORE_IDENTITIES).getAll()) tx.objectStore(STORE_IDENTITIES).put({ ...rec, primary: false, active: false });
     tx.objectStore(STORE_IDENTITIES).put(identity);
     tx.objectStore(STORE_META).put({ ...DEFAULT_PREFERENCES, ...chosen }, 'user_preferences');
     await tx.done;

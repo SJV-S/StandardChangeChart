@@ -8,6 +8,7 @@ import sys
 import tempfile
 import types
 import unittest
+import urllib.error
 from unittest.mock import patch
 
 import scc
@@ -25,6 +26,24 @@ runpy.run_path({path!r} + "/scc.py", run_name="__main__")
 
 def without_packages(*args):
     return subprocess.run([sys.executable, "-c", WITHOUT_PACKAGES.format(path=str(HERE)), *args], capture_output=True, text=True)
+
+
+class ApiServer(unittest.TestCase):
+    def address(self, answer):
+        scc.api_server.cache_clear()
+        self.addCleanup(scc.api_server.cache_clear)
+        with patch("urllib.request.urlopen", **answer):
+            return scc.api_server("https://app.test")
+
+    def test_is_the_one_the_app_names(self):
+        for info, expected in (({"connection": {"baseUrl": "https://api.test"}}, "https://api.test"),
+                               ({"connection": {"baseUrl": "/"}}, "https://app.test"), ({}, "https://app.test")):
+            with self.subTest(info=info):
+                self.assertEqual(self.address({"return_value": io.BytesIO(json.dumps(info).encode())}), expected)
+
+    def test_is_the_app_itself_when_it_has_no_agent_info(self):
+        missing = urllib.error.HTTPError("https://app.test", 404, "", {}, io.BytesIO())
+        self.assertEqual(self.address({"side_effect": missing}), "https://app.test")
 
 
 class WithoutPackages(unittest.TestCase):
@@ -191,6 +210,52 @@ class Published(unittest.TestCase):
         scc.note_unpublished("h")
         scc.send_gallery_copies({})
         self.assertEqual((self.sent, scc.published_here()), (["mine"], {"mine": ["g"]}))
+
+
+class HiddenRows(unittest.TestCase):
+    """Rows on or before a silo's first column, or after its last, aren't drawn."""
+
+    def chart(self, chart_type, silos, starts):
+        chart = scc.chart_skeleton({"nostrPublicKey": "k", "displayName": "A"}, chart_type, "A chart", False, None)
+        days = [(day, silo) for silo, dates in enumerate(silos) for day in dates]
+        chart["series"] = {"xValues": [scc.sccmath.dt.datetime.fromisoformat(f"{day}T12:00+00:00").timestamp() for day, _ in days],
+                           "siloIds": [silo for _, silo in days], "timing": [1] * len(days)}
+        chart["Silos"] = [{"id": i, "label": None, "startDate": start} for i, start in enumerate(starts)]
+        if len(silos) > 1:
+            chart["siloWidthUnits"] = 10
+        return chart
+
+    def set(self, chart, *assignments):
+        after = json.loads(json.dumps(chart))
+        with patch.object(scc, "edit_chart", lambda _args, mutate: mutate(after)):
+            scc.cmd_set(types.SimpleNamespace(assignments=list(assignments), remove=None))
+        return after
+
+    def test_a_start_given_with_a_new_type_is_kept(self):
+        chart = self.chart("Daily", [["2024-06-04"]], ["2024-06-02"])
+        after = self.set(chart, "chartType=Monthly", "start=2023-01-01")
+        self.assertEqual((after["chartType"], after["Silos"][0]["startDate"]), ("Monthly", "2023-01-01"))
+        self.assertIsNone(self.set(chart, "chartType=Monthly")["Silos"][0]["startDate"])
+
+    def test_a_new_type_shows_the_rows_of_every_silo(self):
+        chart = self.chart("Daily", [["2024-06-04"], ["2024-08-06"]], ["2024-06-02", "2024-08-04"])
+        self.assertEqual(scc.hidden_rows(chart), 0)
+        after = self.set(chart, "chartType=Monthly")
+        self.assertEqual(([s["startDate"] for s in after["Silos"]], scc.hidden_rows(after)), ([None, None], 0))
+        after = self.set(chart, "chartType=Yearly", "Silos.1.startDate=2010-01-01")
+        self.assertEqual([s["startDate"] for s in after["Silos"]], [None, "2010-01-01"])
+
+    def test_rows_that_end_up_outside_the_chart_are_pointed_out(self):
+        before = self.chart("Daily", [["2024-06-04"]], ["2024-06-02"])
+        more = self.chart("Daily", [["2024-05-01", "2024-06-02", "2024-06-04", "2025-06-04"]], ["2024-06-02"])
+        with patch.object(scc, "warn") as warn:
+            scc.warn_of_hidden_rows(before, more)
+            self.assertTrue(warn.call_args.args[0].startswith("3 more row(s) are outside the chart now"))
+            warn.reset_mock()
+            scc.warn_of_hidden_rows(more, more)
+            scc.warn_of_hidden_rows(more, before)
+            scc.warn_of_hidden_rows(None, before)
+            warn.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -14,10 +14,11 @@ import {
 } from './series/dataEntry.js';
 import { initializeSeriesNav } from './series/traceStyles.js';
 import { init as seriesFlashInit } from './series/seriesFlash.js';
-import { getSnappedToday, updatePlotDateLabel, ensureSiloOrigins } from './util/dates.js';
+import { getSnappedToday, updatePlotDateLabel, ensureSiloOrigins, changeChartType } from './util/dates.js';
 import { initStartDateModal, initBinDayControl, syncBinDayControl } from './ui/startDateModal.js';
 import { initDimensionsModal } from './ui/dimensionsModal.js';
-import { init as siloControlsInit, renderSiloControls } from './ui/siloControls.js';
+import { init as siloControlsInit, renderSiloControls, tellHowToShowAgain } from './ui/siloControls.js';
+import { entryPositions } from './engine/series.js';
 import { init as siloLabelsInit } from './ui/siloLabels.js';
 import { initLineSettingsModal } from './ui/lineSettingsModal.js';
 import { adjustTimestamp, updateCurrentEntry, deleteCurrentEntry, init as dataUpdateInit } from './series/dataUpdate.js';
@@ -249,20 +250,21 @@ export function syncMenuControlsFromState() {
 /**
  * @param {string} newType
  * @param {Object} identity
+ * @returns {Promise<number>} how many entries are hidden now that weren't
  */
 export async function switchChartType(newType, identity) {
     const chart = chartState;
     const previousType = chart.chartType;
-    chart.chartType = newType;
-    const config = CHART_TYPE_CONFIG[newType];
-    chart.chartCapacity = config?.capacity || 280;
-    chart.chartWindow = chart.chartCapacity / 2;
+    const previousPositions = entryPositions(chart);
+    changeChartType(chart, newType);
 
     eventBus.emit(EVENTS.CHART_TYPE_CHANGED, { previousType });
     syncMenuControlsFromState();
+    const nowHidden = tellHowToShowAgain(previousPositions, `Set Chart Type back to ${previousType}`);
     if (!isEmbedMode()) {
         await saveAndSync(chart, identity, true, true);
     }
+    return nowHidden;
 }
 
 export function setupEventListeners() {

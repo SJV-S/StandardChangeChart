@@ -11,6 +11,7 @@ import argparse
 import calendar
 import collections
 import csv
+import functools
 import itertools
 import json
 import math
@@ -288,8 +289,22 @@ def save_identity(ident, force):
 
 # --------------------------------------------------------------------------- http
 
+@functools.lru_cache(maxsize=None)
+def api_server(server):
+    """The address of the server's API, which its /api/agent-info names when it is another one."""
+    try:
+        with urllib.request.urlopen(f"{server}/api/agent-info", timeout=60) as resp:
+            base = (json.loads(resp.read()).get("connection") or {}).get("baseUrl", "/")
+    except (urllib.error.HTTPError, ValueError):
+        return server
+    except urllib.error.URLError as e:
+        die(f"cannot reach {server}: {e.reason}", code="unreachable")
+    return urllib.parse.urljoin(server, base).rstrip("/")
+
+
 def http(ident_or_server, method, path, body=None):
     server = ident_or_server["serverUrl"] if isinstance(ident_or_server, dict) else ident_or_server
+    server = api_server(server)
     data = json.dumps(body).encode("utf-8") if body is not None else None
     req = urllib.request.Request(server + path, data=data, method=method)
     req.add_header("X-TC2-Version", TC2_VERSION)
@@ -1097,6 +1112,22 @@ def cmd_push(args):
         answer("The file now holds the chart as it is on the server.")
 
 
+def hidden_rows(chart):
+    if not chart or not chart["series"].get("xValues") or chart.get("siloMode", "timeSlice") != "timeSlice":
+        return 0
+    try:
+        return sccmath.entry_columns(chart, sccmath.axis_for(chart)).count(None)
+    except sccmath.FitError:
+        return 0
+
+
+def warn_of_hidden_rows(before, chart):
+    more = hidden_rows(chart) - hidden_rows(before)
+    if more > 0:
+        warn(f"{more} more row(s) are outside the chart now: stored, but not drawn. Tell the user. An earlier `start` shows rows "
+             f"on or before the first column; a coarser chart type fits more after the last one.")
+
+
 def push_chart(ident, chart, native, current, dry_run=False):
     """Validate `chart` and send what changed in it. Returns True if anything was stored.
 
@@ -1122,6 +1153,7 @@ def push_chart(ident, chart, native, current, dry_run=False):
         native = None
     errors, warnings = validate(chart, native, baseline)
     require_valid(errors, warnings)
+    warn_of_hidden_rows(baseline, chart)
 
     changes = None
     if baseline is not None:
@@ -1687,7 +1719,12 @@ def cmd_set(args):
                 chart["chartCapacity"] = CHART_TYPES[new_type]["capacity"]
             if "chartWindow" not in assignments:
                 chart["chartWindow"] = chart["chartCapacity"] // 2
-            chart["Silos"][0]["startDate"] = None
+            own_start = {int(path.split(".")[1]) for path in assignments if re.fullmatch(r"Silos\.\d+\.startDate", path)}
+            if "start" in assignments:
+                own_start.add(0)
+            for i, silo in enumerate(chart["Silos"]):
+                if i not in own_start:
+                    silo["startDate"] = None
     edit_chart(args, mutate)
 
 

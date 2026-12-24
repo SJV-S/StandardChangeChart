@@ -1,5 +1,22 @@
 
 /**
+ * `Map.groupBy`, which browsers have only since the end of 2023.
+ * @template T, K
+ * @param {Iterable<T>} items
+ * @param {(item: T) => K} keyOf
+ * @returns {Map<K, T[]>}
+ */
+export function groupBy(items, keyOf) {
+    const groups = new Map();
+    for (const item of items) {
+        const key = keyOf(item);
+        if (groups.has(key)) groups.get(key).push(item);
+        else groups.set(key, [item]);
+    }
+    return groups;
+}
+
+/**
  * @param {Array<number>} arr
  * @returns {number}
  */

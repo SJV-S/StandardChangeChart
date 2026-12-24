@@ -24,7 +24,7 @@ async function openPage(options = {}) {
         '../SCC/config.js': { TIMING_MS: { HEALTH_PING_INTERVAL: 60000, HEALTH_PING_TIMEOUT: 5000 }, APP_VERSION: '1' },
         '../SCC/eventBus.js': { EVENTS: { SYNC_SERVER_RECONNECTED: 'back', SYNC_READY: 'ready', USER_PREFERENCE_CHANGED: 'preference' }, eventBus: { emit() { page.reconnects++; }, subscribe(event, run) { page.heard[event] = run; } } },
         './client-api.js': { api: async () => { page.pings++; if (!page.serverUp) throw new Error('down'); return { ok: true }; } },
-        '../SCC/util/pages.js': { serverOrigin: () => 'https://scc.test' },
+        '../SCC/util/pages.js': { apiOrigin: () => 'https://scc.test' },
         './crypto.js': { signText: async () => '' },
         './init.js': { migrateOnServer: async () => {}, isSyncEnabled: () => page.usesServer, SERVER_USE: 'server' },
     };

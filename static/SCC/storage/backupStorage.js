@@ -4,10 +4,11 @@ import {
     openIdentityDb, resetSync, initServerSync, identityKeysFromPayload, identityRecord, exportableKeys, switchLegacyIdentities, withCurrentKeys
 } from '../../Server/init.js';
 import { canWrite, changeHeld, chartFields, chartHolder, hasChart, newRecord, readHeld, roleIn, teamsIn } from '../../Server/groupStore.js';
-import { asideKey, differs, passOnCopiesSetAside, setAside, tellEveryTab } from '../../Server/groupSync.js';
+import { differs, isSameCopy, passOnCopiesSetAside, setAside, tellEveryTab } from '../../Server/groupSync.js';
 import { isChartOwner } from '../../Server/syncClient.js';
 import { EVENTS } from '../eventBus.js';
 import { migrateChart, NewerSchemaError } from '../import/jsonBackwardsCompatibility.js';
+import { migrateFromFirstColumn } from '../import/nativeImport.js';
 import { chainOf } from '../../Server/groupStream.js';
 import { highestRole } from '../../Server/groupState.js';
 import { fullStateOf, isFromProtocol7, mergePieces } from './pieces.js';
@@ -17,14 +18,30 @@ import { putOwnChart } from './newCharts.js';
 
 // The browser extension keeps these with the preferences, and the PWA's backups don't have them.
 const EXTENSION_PREFERENCES = ['agent', 'agentInstructions', 'agentKeptRequests', 'ppqSetAside'];
-// They hold keys that spend money, so they stay out of backups.
-const SECRET_PREFERENCES = ['agent', 'ppqSetAside'];
+const PUBLISHED_DETAILS = ['galleries', 'galleryPicks', 'galleryDrops', 'publicLinks'];
+const ACCOUNT_DETAILS = [...PUBLISHED_DETAILS, 'aside', 'waiting', 'contactRequests', 'states'];
+
+/** @type {Map<string, {save: () => Promise<*>, restore: (saved: *) => Promise<void>}>} */
+const parts = new Map();
+
+/**
+ * @param {string} name
+ * @param {{save: () => Promise<*>, restore: (saved: *) => Promise<void>}} part what else this app keeps, as JSON
+ */
+export function addBackupPart(name, part) {
+    parts.set(name, part);
+}
+
+/** @param {string} key @returns {string[]} */
+const kindAndOwner = key => key.split(':');
 
 export async function createBackupData() {
     const identityDb = await openIdentityDb();
     const chartsDb   = await openChartsDb();
     const labelData = await exportLabelData();
-    return backupFromRecords({
+    const saved = await Promise.all([...parts].map(async ([name, part]) => [name, await part.save()]));
+    const metaKeys = await chartsDb.getAllKeys(META);
+    const backup = backupFromRecords({
         identities:  await identityDb.getAll('identities'),
         preferences: await identityDb.get('meta', 'user_preferences'),
         charts:      await chartsDb.getAll(CHARTS),
@@ -33,23 +50,25 @@ export async function createBackupData() {
         teams:       await chartsDb.getAll(TEAMS),
         folders:     labelData.folders,
         memberships: labelData.memberships,
+        details:     await Promise.all(metaKeys.map(async key => [key, await chartsDb.get(META, key)])),
     });
+    return { ...backup, parts: Object.fromEntries(saved) };
 }
 
 /**
- * @param {{identities: object[], preferences: ?object, charts: object[], sync: object[], contacts: object[], teams: object[], folders: object[], memberships: object[]}} records
+ * @param {{identities: object[], preferences: ?object, charts: object[], sync: object[], contacts: object[], teams: object[], folders: object[], memberships: object[], details?: [string, *][]}} records
  * @returns {object}
  */
-export function backupFromRecords({ identities, preferences, charts, sync, contacts, teams, folders, memberships }) {
-    const primary    = identities.find(r => r.primary);
-    const subRecords = identities.filter(r => !r.primary);
+export function backupFromRecords({ identities, preferences, charts, sync, contacts, teams, folders, memberships, details = [] }) {
+    const primary    = identities.find(r => r.primary) ?? identities[0];
+    const subRecords = identities.filter(r => r !== primary);
 
     const identity = primary ? {
         ...(primary.nostrPrivateKey
             ? exportableKeys(primary)
             : { signingPrivateKey: primary.signingPrivateKey, ecdhPrivateKey: primary.ecdhPrivateKey || null }),
         display_name:     primary.displayName || null,
-        user_preferences: preferences ? Object.fromEntries(Object.entries(preferences).filter(([name]) => !SECRET_PREFERENCES.includes(name))) : null,
+        user_preferences: preferences ?? null,
     } : {};
 
     return {
@@ -65,6 +84,7 @@ export function backupFromRecords({ identities, preferences, charts, sync, conta
         teams,
         folders,
         folderMemberships: memberships,
+        accountDetails: details.filter(([key]) => ACCOUNT_DETAILS.includes(kindAndOwner(key)[0])),
     };
 }
 
@@ -129,8 +149,11 @@ export async function restoreFromBackup(backup, { discardExisting, keep = [] }) 
         if (identity.user_preferences) {
             const meta = tx.objectStore('meta');
             const current = await meta.get('user_preferences') ?? {};
-            const kept = names => Object.fromEntries(names.filter(name => name in current).map(name => [name, current[name]]));
-            meta.put({ ...kept(EXTENSION_PREFERENCES), ...identity.user_preferences, ...kept(SECRET_PREFERENCES) }, 'user_preferences');
+            meta.put({
+                ...identity.user_preferences, ...extensionPreferences(current, identity.user_preferences),
+                // Whether a daily backup failed is about this device.
+                lastBackupFailedTimestamp: current.lastBackupFailedTimestamp ?? 0,
+            }, 'user_preferences');
         }
         await tx.done;
         let stuck;
@@ -160,6 +183,8 @@ export async function restoreFromBackup(backup, { discardExisting, keep = [] }) 
         });
     }
 
+    for (const [name, saved] of Object.entries(backup.parts ?? {})) await parts.get(name)?.restore(saved);
+
     const tx = (await openIdentityDb()).transaction('identities', 'readwrite');
     for (const { userId } of leaving) tx.objectStore('identities').delete(userId);
     await tx.done;
@@ -167,6 +192,19 @@ export async function restoreFromBackup(backup, { discardExisting, keep = [] }) 
     for (const chartId of given) tellEveryTab(EVENTS.SYNC_CHART_REMOVED, { chartId });
 
     return { chartsRestored, chartsSkipped };
+}
+
+/**
+ * The backup's, or this device's where the backup has none. PPQ can't recover a lost credit ID, so none that is here goes.
+ * @param {object} here @param {object} theirs @returns {object}
+ */
+function extensionPreferences(here, theirs) {
+    const own = Object.fromEntries(EXTENSION_PREFERENCES.filter(name => name in here).map(name => [name, here[name]]));
+    const merged = { ...own, ...Object.fromEntries(EXTENSION_PREFERENCES.filter(name => name in theirs).map(name => [name, theirs[name]])) };
+    const credits = [here.agent, here.ppqSetAside].filter(account => account?.creditId && account.creditId !== merged.agent?.creditId);
+    // There is room for one next to the account in use.
+    if (credits.length > 1) return { ...merged, agent: here.agent, ppqSetAside: here.ppqSetAside };
+    return credits.length ? { ...merged, ppqSetAside: credits[0] } : merged;
 }
 
 /** @param {object} backup @returns {Promise<object[]>} the accounts in it, the main one first */
@@ -295,15 +333,23 @@ async function passOn(id, heir, stays, teams) {
  * @param {object[]} restored the accounts in the backup
  * @param {object[]} others accounts that stay next to them, with their own contacts and teams
  */
-async function restoreContactsAndTeams({ contacts = [], teams = [] }, restored, others) {
+async function restoreContactsAndTeams({ contacts = [], teams = [], accountDetails = [] }, restored, others) {
     const isOthers = npub => others.some(rec => rec.nostrPublicKey === npub);
-    const kept = new Set(['clockOffset', ...restored.map(rec => asideKey({ publicKey: rec.nostrPublicKey }))]);
+    const isRestored = npub => restored.some(rec => rec.nostrPublicKey === npub);
+    const isKept = (key, [kind, npub] = kindAndOwner(key)) => key === 'clockOffset' || isOthers(npub) || (isRestored(npub) && ['aside', ...PUBLISHED_DETAILS].includes(kind));
     const tx = (await openChartsDb()).transaction([CONTACTS, TEAMS, META], 'readwrite');
     for (const store of [CONTACTS, TEAMS].map(name => tx.objectStore(name))) {
         for (const row of await store.getAll()) if (!isOthers(row.identityKey)) store.delete(row.id);
     }
     const meta = tx.objectStore(META);
-    for (const key of await meta.getAllKeys()) if (!kept.has(key) && !isOthers(key.split(':')[1])) meta.delete(key);
+    for (const key of await meta.getAllKeys()) if (!isKept(key)) meta.delete(key);
+    for (const [key, value] of accountDetails) {
+        const [kind, npub] = kindAndOwner(key);
+        if (!isRestored(npub) || !ACCOUNT_DETAILS.includes(kind)) continue;
+        const here = await meta.get(key);
+        if (kind === 'aside') meta.put([...here ?? [], ...value.filter(copy => !here?.some(mine => isSameCopy(mine, copy)))], key);
+        else if (!here) meta.put(value, key);
+    }
     // Without a group yet, as the server's is taken in and merged, or made when it has none.
     for (const { identityKey, schema, content } of contacts) tx.objectStore(CONTACTS).put({ ...newRecord({ id: identityKey, identityKey, kind: 'contacts' }), schema, content });
     for (const team of teams) tx.objectStore(TEAMS).put(team.kind === 'outside' ? team : { ...team, position: 0, epoch: null });
@@ -341,8 +387,9 @@ async function restoreChart(chart, group, primary, accounts) {
     const isOld = isFromProtocol7(chart);
     if (here.content && (isOld || isFromProtocol7(here.content)) && await staysInstead(here, chart, primary, accounts)) return;
     if (isOld) {
+        const stored = Array.isArray(chart.Silos) ? chart : await withFirstColumn(chart);
         const tx = (await openChartsDb()).transaction([CHARTS, SYNC], 'readwrite');
-        await Promise.all([tx.objectStore(CHARTS).put(chart), tx.objectStore(SYNC).delete(chart.id), tx.done]);
+        await Promise.all([tx.objectStore(CHARTS).put(stored), tx.objectStore(SYNC).delete(chart.id), tx.done]);
         return;
     }
     const isNewer = await migrateChart(chart).then(() => false, (err) => {
@@ -362,6 +409,18 @@ async function restoreChart(chart, group, primary, accounts) {
         }
         return { record: { ...(keepsRecord ? record : restored), position: 0, epoch: null }, content: chart };
     });
+}
+
+/** @param {object} chart from before there were silos @returns {Promise<object>} as it was when it can't be brought up to date */
+async function withFirstColumn(chart) {
+    const copy = structuredClone(chart);
+    try {
+        await migrateFromFirstColumn(copy);
+        return copy;
+    } catch (err) {
+        console.warn(`[Backup] Chart ${chart.id} stays as it was:`, err);
+        return chart;
+    }
 }
 
 /**

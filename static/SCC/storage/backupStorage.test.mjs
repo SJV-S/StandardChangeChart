@@ -742,6 +742,37 @@ test('an old chart that can\'t be brought up to date comes back as it was', asyn
     assert.equal((await laptop.chart(chart.id))._schemaVersion, 23);
 });
 
+test('a chart from before silos comes back with the entries on its first column, and can be restored again', async () => {
+    const ana = await browser('Ana');
+    ana.syncEnabled = false;
+    const noon = (...date) => Math.floor(new Date(...date, 12) / 1000);
+    const chart = oldChart(ana, {
+        _schemaVersion: 15, startDate: new Date(2020, 0, 5).toISOString(), hasTimestamps: true,
+        series: { xValues: [noon(2020, 0, 5), noon(2020, 0, 8)], corrects: [5, 6], errors: [null, null], timing: [1, 1], misc: {} },
+        traceStyles: { corrects: { 0: { seriesName: 'Corrects', onXAgg: 'raw' } }, errors: { 0: { seriesName: 'Errors', onXAgg: 'raw' } }, misc: {} },
+    });
+    const { nostrPrivateKey } = await (await ana.init.openIdentityDb()).get('identities', ana.identity.userId);
+    const backup = { backupVersionFormat: 4, identity: { nostrPrivateKey, display_name: 'Ana' }, subIdentities: [], charts: [chart] };
+    await ana.openChart();
+    const { isOnChart } = await ana.load('static/SCC/util/dates.js');
+    for (let i = 0; i < 2; i++) {
+        await restore(ana, backup);
+        const shown = await ana.storage.chartFromRecord(await ana.chart(chart.id));
+        assert.deepEqual(shown.series.xValues.map(x => isOnChart(shown, x, 0)), [true, true]);
+        assert.deepEqual(await ana.sync.copiesSetAside(ana.identity), []);
+    }
+    assert.equal((await ana.chart(chart.id))._protocol7, true);
+    ana.syncEnabled = true;
+    await ana.refresh();
+    assert.ok((await ana.record(chart.id)).group);
+
+    const phone = await otherBrowser(ana);
+    await phone.db.put('charts', chart);
+    await phone.refresh();
+    await phone.refresh();
+    assert.deepEqual(await phone.sync.copiesSetAside(phone.identity), []);
+});
+
 test('restoring next to what is here keeps the later date and the labels of this device', async () => {
     const [ana, leo] = await people('Ana', 'Leo');
     const id = await sharedChart(ana, [leo]);
@@ -779,15 +810,88 @@ test('a restore keeps the extension\'s own settings that the backup lacks', asyn
     assert.deepEqual(await settings(), { ...own, agentInstructions: 'Theirs' });
 });
 
-test('a backup leaves out the assistant\'s keys, and a restore of an older one doesn\'t replace those here', async () => {
+test('a restore does not bring along that a daily backup failed on the other device', async () => {
     const ana = await browser('Ana');
-    await ana.init.setUserPreference('agent', { provider: 'ppq', apiKey: 'sk-secret' });
-    await ana.init.setUserPreference('ppqSetAside', ['credit-secret']);
-    await ana.init.setUserPreference('agentInstructions', 'Be brief');
+    await ana.init.setUserPreference('lastBackupFailedTimestamp', 1700000000);
     const copy = await backUp(ana);
-    assert.ok(!JSON.stringify(copy).includes('secret'));
-    assert.equal(copy.identity.user_preferences.agentInstructions, 'Be brief');
-    const old = { ...copy, identity: { ...copy.identity, user_preferences: { ...copy.identity.user_preferences, agent: { provider: 'other' } } } };
-    await restore(ana, old);
-    assert.deepEqual((await (await ana.init.openIdentityDb()).get('meta', 'user_preferences')).agent, { provider: 'ppq', apiKey: 'sk-secret' });
+    const other = await browser('Other');
+    const failed = async () => (await (await other.init.openIdentityDb()).get('meta', 'user_preferences')).lastBackupFailedTimestamp;
+    await restore(other, copy);
+    assert.equal(await failed(), 0);
+    await other.init.setUserPreference('lastBackupFailedTimestamp', 1800000000);
+    await restore(other, copy);
+    assert.equal(await failed(), 1800000000);
+});
+
+test('a backup has the assistant\'s keys, and a restore never drops PPQ credit that is here', async () => {
+    const ana = await browser('Ana');
+    const account = creditId => ({ provider: 'ppq', apiKey: `sk-${creditId}`, creditId });
+    const set = async (agent, aside) => {
+        await ana.init.setUserPreference('agent', agent);
+        await ana.init.setUserPreference('ppqSetAside', aside);
+    };
+    const restored = async (copy) => {
+        await restore(ana, copy);
+        const { agent, ppqSetAside } = await (await ana.init.openIdentityDb()).get('meta', 'user_preferences');
+        return [agent?.creditId, ppqSetAside?.creditId];
+    };
+    await set(account('one'), account('two'));
+    const copy = await backUp(ana);
+    assert.deepEqual([copy.identity.user_preferences.agent, copy.identity.user_preferences.ppqSetAside], [account('one'), account('two')]);
+    await set(undefined, undefined);
+    assert.deepEqual(await restored(copy), ['one', 'two']);
+    await set(account('three'), undefined);
+    assert.deepEqual(await restored(copy), ['one', 'three']);
+    await set(account('three'), account('four'));
+    assert.deepEqual(await restored(copy), ['three', 'four']);
+});
+
+test('a backup has public links, published charts and copies set aside, and newer ones here stay', async () => {
+    const ana = await browser('Ana');
+    const id = await ana.newChart('Reading');
+    await ana.sync.setAside(await ana.chart(id), 'changed', ana.identity);
+    const put = (kind, value) => ana.db.put('meta', value, `${kind}:${ana.key}`);
+    const get = (b, kind) => b.db.get('meta', `${kind}:${b.key}`);
+    await put('publicLinks', { [id]: { id: 'old', changed: 1 } });
+    await put('galleryPicks', [['g', id]]);
+    await put('invites', { x: { kind: 'chart' } });
+    const copy = await backUp(ana);
+    const laptop = await browser('Laptop');
+    await restore(laptop, copy);
+    assert.deepEqual([await get(laptop, 'publicLinks'), await get(laptop, 'galleryPicks'), await get(laptop, 'invites')], [{ [id]: { id: 'old', changed: 1 } }, [['g', id]], undefined]);
+    assert.equal((await laptop.sync.copiesSetAside(laptop.identity)).length, 1);
+    await put('publicLinks', { [id]: { id: 'new', changed: 2 } });
+    await restore(ana, copy);
+    assert.equal((await get(ana, 'publicLinks'))[id].id, 'new');
+    assert.equal((await ana.sync.copiesSetAside(ana.identity)).length, 1);
+});
+
+test('what the extension adds to a backup comes back, and an app without it ignores that', async () => {
+    const [ana, leo] = await people('Ana', 'Leo');
+    const got = [];
+    (await backups(ana)).addBackupPart('agent', { save: async () => ({ chats: 1 }), restore: async (saved) => { got.push(saved); } });
+    const copy = await backUp(ana);
+    assert.deepEqual(copy.parts, { agent: { chats: 1 } });
+    await restore(ana, copy);
+    await restore(leo, copy);
+    assert.deepEqual(got, [{ chats: 1 }]);
+});
+
+test('a backup has every account, also when two are marked as the main one or none is', async () => {
+    const ana = await browser('Ana');
+    const db = await ana.init.openIdentityDb();
+    const extra = await ana.init.createSubIdentity('Extra', 'Both');
+    const names = async () => (await db.getAll('identities')).map(rec => rec.userId).sort();
+    const all = await names();
+    for (const primary of [true, false]) {
+        for (const rec of await db.getAll('identities')) await db.put('identities', { ...rec, primary });
+        const copy = await backUp(ana);
+        assert.equal(copy.subIdentities.length, 1);
+        await restore(ana, copy);
+        assert.deepEqual(await names(), all);
+        assert.equal((await db.getAll('identities')).filter(rec => rec.primary).length, 1);
+    }
+    const made = await ana.init.createPrimaryIdentity('Second', 'Both');
+    const main = (await db.getAll('identities')).filter(rec => rec.primary).map(rec => rec.userId);
+    assert.deepEqual([main, (await names()).length, (await names()).includes(extra.userId)], [[made.userId], 3, true]);
 });

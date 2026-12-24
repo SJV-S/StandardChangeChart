@@ -1,6 +1,8 @@
-const IS_EXTENSION = location.protocol.endsWith('-extension:');
+const IS_EXTENSION = location.protocol === 'app:' || location.protocol.endsWith('-extension:');
 
 const SERVER_ORIGIN = location.origin;
+
+const API_ORIGIN = SERVER_ORIGIN;
 
 const LINK_ORIGIN = SERVER_ORIGIN;
 
@@ -10,6 +12,8 @@ const EXTENSION_PAGES = {
     welcome: '/welcome.html',
     sync: '/sync.html',
 };
+
+const GALLERY_ID = /^[\w-]{1,16}$/;
 
 /** @returns {string} */
 export function serverOrigin() {
@@ -22,6 +26,19 @@ export function serverOrigin() {
  */
 export function serverUrl(path) {
     return SERVER_ORIGIN + path;
+}
+
+/** @returns {string} */
+export function apiOrigin() {
+    return API_ORIGIN;
+}
+
+/**
+ * @param {string} path
+ * @returns {string}
+ */
+export function apiUrl(path) {
+    return API_ORIGIN + path;
 }
 
 /** @returns {string} */
@@ -167,6 +184,14 @@ export function currentChartId() {
  */
 export function chartIdFromPath(pathname) {
     return pathname.match(/^\/chart\/([^/]+)$/)?.[1] ?? null;
+}
+
+/** @returns {string|null} */
+export function currentGalleryId() {
+    const id = IS_EXTENSION
+        ? new URLSearchParams(location.search).get('id')
+        : location.pathname.match(/^\/g\/([^/]+)$/)?.[1];
+    return id && GALLERY_ID.test(id) ? id : null;
 }
 
 /** @returns {string|null} */

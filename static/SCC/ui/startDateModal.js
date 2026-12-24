@@ -7,14 +7,19 @@ import {
     parseYearInput,
     internalToUserDate,
     userToInternalDate,
-    getBinDay
+    getBinDay,
+    changeBinDay,
+    alignStartDate,
+    dateToXPosition,
+    timestampDates
 } from '../util/dates.js';
 import {
-    resolveActiveSilo, resolveSilo, resolveSilos, getActiveSiloId, setSiloStartDate,
-    getSiloCount, siloDisplayName
+    resolveActiveSilo, resolveSilo, getActiveSiloId,
+    getSiloCount, siloDisplayName, siloIdOf, isXInSilo
 } from '../util/silos.js';
+import { BIN_DAY_NAMES } from '../config.js';
 import { entryPositions } from '../engine/series.js';
-import { chooseSilo, adoptSilo, tellHowToShowAgain } from './siloControls.js';
+import { chooseSilo, adoptSilo, tellAboutHidden, tellHowToShowAgain } from './siloControls.js';
 import { setupModalClose, createModalHeader } from './modalHelpers.js';
 
 // Current values stored here for easy access
@@ -151,8 +156,13 @@ function adjustHour(delta) {
  * @param {number} siloId
  * @returns {string}
  */
-function formatSiloStart(siloId) {
-    const origin = resolveSilo(chartState, siloId)?.startDate;
+const formatSiloStart = siloId => formatStart(resolveSilo(chartState, siloId)?.startDate);
+
+/**
+ * @param {Date|null|undefined} origin
+ * @returns {string}
+ */
+function formatStart(origin) {
     if (!origin) return '—';
 
     const v = internalToUserDate(origin, chartState.chartType);
@@ -195,12 +205,33 @@ function handleSave() {
 /**
  * @param {Date} date
  * @param {number} siloId
+ * @returns {number} how many entries are hidden now that weren't
  */
 export function moveStartDate(date, siloId) {
     const previousPositions = entryPositions(chartState);
     const way = resolveSilo(chartState, siloId)?.startDate ? `Set Start Date back to ${formatSiloStart(siloId)}` : 'Undo';
     eventBus.emit(EVENTS.DATA_START_DATE_CHANGED, { date, siloId });
-    tellHowToShowAgain(previousPositions, way);
+    return tellHowToShowAgain(previousPositions, way);
+}
+
+/**
+ * @param {number} count how many entries were just imported, the last ones of the chart
+ * @param {number} siloId the silo they are in
+ */
+export function tellWhatIsNotShown(count, siloId) {
+    const { xValues, siloIds } = chartState.series;
+    const positions = entryPositions(chartState);
+    const hidden = positions.slice(positions.length - count).filter(x => x === null).length;
+    if (!hidden) return;
+
+    const silo = resolveSilo(chartState, siloId);
+    const dates = timestampDates(chartState, xValues.filter((_, i) => siloIdOf(siloIds[i]) === siloId));
+    const startDate = alignStartDate(chartState, dates.reduce((first, date) => (date < first ? date : first)));
+    const fits = dates.every(date => isXInSilo(dateToXPosition(chartState, date, { ...silo, startDate }), silo));
+    const [entries, them] = hidden === 1 ? ['1 imported entry is', 'it'] : [`${hidden} imported entries are`, 'them'];
+    tellAboutHidden(fits
+        ? `${entries} outside the chart. Set Start Date to ${formatStart(startDate)} to see ${them}.`
+        : `${entries} outside the chart, because not all entries fit on it at once. Change Start Date to see another part.`);
 }
 
 function handleYearInput(e) {
@@ -557,31 +588,23 @@ export function initStartDateModal() {
     eventBus.subscribe(EVENTS.REDO_PERFORMED, updateStartDateBtn);
 }
 
-/** @param {number} newBinDay */
+/**
+ * @param {number} newBinDay
+ * @returns {number} how many entries are hidden now that weren't
+ */
 export function setBinDay(newBinDay) {
-    if (!Number.isInteger(newBinDay) || newBinDay < 0 || newBinDay > 6) return;
-    if (newBinDay === getBinDay(chartState)) return;
+    const previousBinDay = getBinDay(chartState);
+    if (!Number.isInteger(newBinDay) || newBinDay < 0 || newBinDay > 6 || newBinDay === previousBinDay) return 0;
 
-    // Order matters: the re-anchor below, and every slot computation in the
-    // repaint it triggers, read chartState.binDay — so it must already be new.
-    chartState.binDay = newBinDay;
+    const previousPositions = entryPositions(chartState);
+    changeBinDay(chartState, newBinDay);
     eventBus.emit(EVENTS.DATA_BIN_DAY_CHANGED, { binDay: newBinDay });
 
-    const activeSiloId = getActiveSiloId(chartState);
-    let activeDate = null;
-
-    for (const silo of resolveSilos(chartState)) {
-        if (!silo?.startDate) continue;
-        const rebased = userToInternalDate(chartState, internalToUserDate(silo.startDate, chartState.chartType));
-        setSiloStartDate(chartState, silo.id, rebased);
-        if (silo.id === activeSiloId) activeDate = rebased;
-    }
-
-    if (activeDate) {
-        eventBus.emit(EVENTS.DATA_START_DATE_CHANGED, { date: activeDate, siloId: activeSiloId });
-    } else {
-        eventBus.emit(EVENTS.DATA_CHART_REFRESH);
-    }
+    const siloId = getActiveSiloId(chartState);
+    const date = resolveSilo(chartState, siloId)?.startDate;
+    if (date) eventBus.emit(EVENTS.DATA_START_DATE_CHANGED, { date, siloId });
+    else eventBus.emit(EVENTS.DATA_CHART_REFRESH);
+    return tellHowToShowAgain(previousPositions, `Set Week Starts On back to ${BIN_DAY_NAMES[previousBinDay]}`);
 }
 
 function handleBinDayChange(e) {

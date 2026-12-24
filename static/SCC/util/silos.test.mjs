@@ -39,24 +39,27 @@ const shown = (month, dayOfMonth) => new Date(2026, month, dayOfMonth).toLocaleD
 const everyElement = node => [node, ...node.children.flatMap(everyElement)];
 const textOf = node => [node.textContent, ...node.children.map(textOf)].filter(Boolean).join(' ');
 
-async function page(elements = {}) {
+/** @param {object} [elements] by ID @param {string[]} [real] files used as they are that other tests stand in for */
+async function page(elements = {}, real = []) {
     const toasts = [];
+    const questions = [];
+    const kept = new Map();
     const drawn = { traces: [] };
     const celSettings = {};
     const dialogs = [];
     const page = element();
     const engine = {
         frame: { xRange: [0, 140], yRange: [-3, 3], plot: { width: 1400, height: 600 } }, plotBox: { left: 0, top: 0, width: 1400, height: 600 },
-        scales: { x: { toPx: x => x * 10 }, y: { toPx: y => 300 - 100 * Math.log10(y) } }, setHoverEnabled() {}, setOverlay() {},
+        scales: { x: { toPx: x => x * 10 }, y: { toPx: y => 300 - 100 * Math.log10(y) } }, setHoverEnabled() {}, setOverlay() {}, showMargin: () => 0, panShowing: () => ({ fits: true }), panToShow() {},
     };
     const mocks = {
-        'ui/toaster.js': { createTextInputDialog: options => { dialogs.push(options); return { remove() {} }; }, createArrowControls: () => ({ remove() {} }), createToast: options => { toasts.push(options.message); return { remove: () => toasts.splice(toasts.indexOf(options.message), 1) }; } },
+        'ui/toaster.js': { createTextInputDialog: options => { dialogs.push(options); return { remove() {} }; }, createArrowControls: () => ({ remove() {} }), createToast: options => { toasts.push(options.message); return { remove: () => toasts.splice(toasts.indexOf(options.message), 1) }; }, createConfirmToast: options => { questions.push(options); return { remove() {} }; } },
         'ui/icons.js': { icons: new Proxy({}, { get: () => () => '' }), applySvgCursor: () => {}, restoreCursor: () => {} },
         'ui/celLineEditor.js': { showCelLineEditor: () => {} },
         'ui/celSettingsModal.js': { getCelLineSettings: () => celSettings, persistCelSetting: () => {} },
         'ui/aimLineEditor.js': { showAimLineEditor: () => {} },
         'ui/phaseLineEditor.js': { showPhaseLineEditor: () => {} },
-        'series/entryVisibility.js': { offerToShowEntry: () => {}, offerToShowLatest: () => {} },
+        'series/entryVisibility.js': { offerToShowEntry: () => {}, offerToShowHidden: () => {} },
         'util/chartAccess.js': { mayEditOpenChart: () => true },
         'series/traceStyles.js': { getConfig: (seriesKey, aggId) => chartState.traceStyles[seriesKey]?.[aggId], showRenameSeriesModal: () => {}, getFirstConfig: () => null, getAggLabel: () => '', rowLabel: (seriesKey, aggId) => `<b>${seriesKey}</b> ${aggId}` },
         'storage/undoStack.js': { foldIntoLatestStep: () => {} },
@@ -64,8 +67,10 @@ async function page(elements = {}) {
             isDataRender: payload => !!payload?.reasons, getEngine: () => drawn.engine ?? null, plotBoxInHost: () => engine.plotBox, dataPointAt: ({ x, y }) => ({ x, y }), dataSegment: () => () => [], plotPointAt: () => null, isSeriesRevealed: () => true, currentTraces: () => drawn.traces,
         },
     };
+    for (const file of real) delete mocks[file];
     const context = vm.createContext({
-        console, structuredClone, crypto, document: { getElementById: id => elements[id] ?? null, querySelector: () => null, querySelectorAll: () => [], createElement: element, createElementNS: element, addEventListener: page.addEventListener.bind(page), removeEventListener() {} }, window: { devicePixelRatio: 1, addEventListener() {} }, performance, requestAnimationFrame: frame => { frame(); return 0; }, setTimeout: () => 0, clearTimeout: () => {},
+        localStorage: { getItem: key => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) },
+        console, structuredClone, crypto, navigator: { userAgent: '' }, document: { getElementById: id => elements[id] ?? null, querySelector: () => null, querySelectorAll: () => [], createElement: element, createElementNS: element, addEventListener: page.addEventListener.bind(page), removeEventListener() {} }, window: { devicePixelRatio: 1, addEventListener() {} }, performance, requestAnimationFrame: frame => { frame(); return 0; }, setTimeout: () => 0, clearTimeout: () => {},
         location: { protocol: 'https:', origin: 'https://scc.test', pathname: '/', search: '', hash: '' },
     });
     const modules = new Map();
@@ -98,7 +103,7 @@ async function page(elements = {}) {
             corrects: rows.map((_, i) => i + 1), errors: rows.map(() => null),
         };
     };
-    return { load, chartState, silos, divide, enter, toasts, drawn, celSettings, dialogs, engine, page };
+    return { load, chartState, silos, divide, enter, toasts, questions, drawn, celSettings, dialogs, engine, page };
 }
 
 const phase = (id, silo, endSilo) => ({ id, direction: 'top', verticalLineDate: day(50), verticalLineSiloId: silo, verticalLineY: 100, horizontalEndDate: day(7), horizontalEndSiloId: endSilo, text: 'event', style: STYLE });
@@ -554,6 +559,175 @@ test('a chart type change fits a trend line to the entries it was fitted to', as
     assert.deepEqual(await fitAfter('Weekly', 'Daily', days, new Date(2025, 11, 28)), { first: 0, last: 0 });
     const weeks = Array.from({ length: 30 }, (_, i) => new Date(2025, 0, 5 + 7 * i, 12));
     assert.deepEqual(await fitAfter('Weekly', 'Daily', weeks, new Date(2024, 11, 2), 26), { first: 0, last: 0 });
+});
+
+const CALENDAR_TYPES = ['Daily', 'Weekly', 'Monthly', 'Yearly'];
+
+/** @returns {Promise<object>} a page with a chart whose silos hold these dates, and what of it is on the chart */
+async function chartOf(type, length, datesBySilo, startDates = {}, real = []) {
+    const opened = await page({}, real);
+    const { load, chartState, silos } = opened;
+    const dates = await load('util/dates.js');
+    chartState.chartType = type;
+    silos.setSiloWidthUnits(chartState, length);
+    const rows = Object.entries(datesBySilo).flatMap(([silo, days]) => days.map(date => [date, Number(silo)]));
+    chartState.series = { xValues: rows.map(([date]) => Math.floor(date / 1000)), siloIds: rows.map(([, silo]) => silo), timing: rows.map(() => 1), corrects: rows.map(() => 1), errors: rows.map(() => null) };
+    for (const [silo, days] of Object.entries(datesBySilo)) silos.setSiloStartDate(chartState, Number(silo), startDates[silo] ?? dates.alignStartDate(chartState, days[0]));
+    const { buildSeries } = await load('engine/series.js');
+    const shown = () => dates.timestampsToXPositions(chartState, chartState.series.xValues, chartState.series.siloIds)
+        .map((x, i) => silos.isXInSilo(x, silos.resolveSilo(chartState, chartState.series.siloIds[i])));
+    const drawn = () => buildSeries(chartState).filter(({ seriesKey }) => seriesKey === 'corrects').flatMap(({ y }) => [...y]).filter(y => y != null).length;
+    return { ...opened, drawing: opened.drawn, dates, shown, drawn };
+}
+
+test('entries stay on the chart when its type changes', async () => {
+    const starts = [[2024, 0, 1], [2024, 0, 7], [2024, 0, 8], [2024, 11, 31], [2020, 2, 1], [2020, 2, 2], [2020, 0, 1], [2019, 11, 31], [2029, 5, 15], [1999, 6, 1]];
+    for (const from of CALENDAR_TYPES) {
+        for (const to of CALENDAR_TYPES.filter(type => type !== from)) {
+            for (const [year, month, dayOfMonth] of starts) {
+                for (const count of [1, 3, 25]) {
+                    const days = Array.from({ length: count }, (_, i) => new Date(year, month, dayOfMonth + i, 12));
+                    const { chartState, dates, shown, drawn } = await chartOf(from, 0, { 0: days });
+                    assert.ok(shown().every(Boolean));
+                    dates.changeChartType(chartState, to);
+                    const what = `${from} to ${to}, ${count} from ${year}-${month + 1}-${dayOfMonth}`;
+                    assert.ok(shown().every(Boolean), what);
+                    assert.ok(drawn() > 0, what);
+                }
+            }
+        }
+    }
+});
+
+test('a type change leaves the start dates that already show every entry, and those of empty silos', async () => {
+    const day = (month, dayOfMonth) => new Date(2024, month, dayOfMonth, 12);
+    const start = new Date(2022, 4, 1);
+    const kept = await chartOf('Daily', 0, { 0: [new Date(2022, 6, 4, 12)] }, { 0: start });
+    for (const type of ['Weekly', 'Monthly', 'Daily']) {
+        kept.dates.changeChartType(kept.chartState, type);
+        assert.equal(kept.silos.findSiloRecord(kept.chartState, 0).startDate, start);
+    }
+
+    const hidden = await chartOf('Daily', 0, { 0: [day(2, 4), day(5, 5)] }, { 0: day(4, 5) });
+    assert.deepEqual(hidden.shown(), [false, true]);
+    hidden.dates.changeChartType(hidden.chartState, 'Weekly');
+    assert.deepEqual(hidden.shown(), [false, true]);
+    assert.equal(+hidden.silos.findSiloRecord(hidden.chartState, 0).startDate, +day(4, 5));
+
+    const own = await chartOf('Daily', 8, { 0: [day(0, 9)], 2: [day(3, 10)] });
+    own.silos.setSiloStartDate(own.chartState, 1, start);
+    own.dates.changeChartType(own.chartState, 'Monthly');
+    assert.deepEqual(own.shown(), [true, true]);
+    assert.equal(own.silos.findSiloRecord(own.chartState, 1).startDate, start);
+});
+
+test('switching the chart type back shows the entries again that did not fit', async () => {
+    const weeks = Array.from({ length: 104 }, (_, i) => new Date(2022, 0, 5 + 7 * i, 12));
+    for (const type of ['Daily', 'Monthly', 'Yearly']) {
+        const { chartState, dates, shown } = await chartOf('Weekly', 0, { 0: weeks });
+        dates.changeChartType(chartState, type);
+        assert.equal(shown().filter(Boolean).length, type === 'Daily' ? 40 : 104);
+        dates.changeChartType(chartState, 'Weekly');
+        assert.ok(shown().every(Boolean));
+    }
+});
+
+test('entries stay on a Weekly chart when its weeks start on another day', async () => {
+    for (const [month, dayOfMonth] of [[0, 8], [0, 1], [2, 4], [6, 1], [8, 2]]) {
+        for (let from = 0; from <= 6; from++) {
+            for (let to = 0; to <= 6; to++) {
+                if (from === to) continue;
+                const days = Array.from({ length: 5 }, (_, i) => new Date(2024, month, dayOfMonth + i, 12));
+                const { load, chartState, dates, shown, toasts } = await chartOf('Daily', 0, { 0: days });
+                chartState.binDay = from;
+                dates.changeChartType(chartState, 'Weekly');
+                assert.ok(shown().every(Boolean));
+                (await load('ui/startDateModal.js')).setBinDay(to);
+                assert.ok(shown().every(Boolean), `${from} to ${to} from 2024-${month + 1}-${dayOfMonth}`);
+                assert.deepEqual(toasts, []);
+            }
+        }
+    }
+});
+
+test('other weeks that push entries off the end say so', async () => {
+    const days = [new Date(2024, 0, 3, 12), new Date(2024, 1, 29, 12), new Date(2024, 2, 3, 12)];
+    const { load, chartState, shown, toasts, silos } = await chartOf('Weekly', 2, { 0: days }, { 0: new Date(2023, 11, 26) });
+    assert.equal(silos.resolveSilo(chartState, 0).widthX, 10);
+    const before = shown().filter(Boolean).length;
+    (await load('ui/startDateModal.js')).setBinDay(0);
+    const hidden = before - shown().filter(Boolean).length;
+    assert.ok(hidden > 0);
+    assert.deepEqual(toasts, [`${hidden === 1 ? '1 entry is' : `${hidden} entries are`} now hidden. Set Week Starts On back to Monday to see ${hidden === 1 ? 'it' : 'them'}.`]);
+});
+
+/** @returns {object[]} rows as the spreadsheet import hands them on */
+const importRows = days => days.map(date => ({ timestamp: Math.floor(date / 1000), timing: 1, counts: { corrects: 1 } }));
+const daysFrom = (year, month, dayOfMonth, count) => Array.from({ length: count }, (_, i) => new Date(year, month, dayOfMonth + i, 12));
+
+test('an import that replaces a silo starts it where the new entries need it', async () => {
+    for (const type of CALENDAR_TYPES) {
+        const { load, chartState, shown, silos } = await chartOf(type, 0, { 0: daysFrom(2024, 5, 3, 8) });
+        const { importToChartState } = await load('import/dataImport.js');
+        const start = +silos.resolveSilo(chartState, 0).startDate;
+        importToChartState(chartState, importRows(daysFrom(2024, 5, 4, 8)), { replace: true });
+        assert.equal(+silos.resolveSilo(chartState, 0).startDate, start, 'it stays where it shows them all');
+        importToChartState(chartState, importRows(daysFrom(2014, 0, 1, 8)), { replace: true });
+        assert.deepEqual([shown().length, shown().every(Boolean)], [8, true], type);
+    }
+});
+
+test('an import says how many of its entries are not shown, and leaves the start date', async () => {
+    const open = async (days, options) => {
+        const chart = await chartOf('Daily', 0, { 0: daysFrom(2024, 5, 3, 8) });
+        const { importToChartState } = await chart.load('import/dataImport.js');
+        const start = +chart.silos.resolveSilo(chart.chartState, 0).startDate;
+        const { count } = importToChartState(chart.chartState, importRows(days), options);
+        (await chart.load('ui/startDateModal.js')).tellWhatIsNotShown(count, 0);
+        return { ...chart, moved: +chart.silos.resolveSilo(chart.chartState, 0).startDate !== start };
+    };
+    const earlier = await open(daysFrom(2024, 4, 31, 5));
+    assert.equal(earlier.moved, false);
+    assert.deepEqual(earlier.toasts, ['3 imported entries are outside the chart. Set Start Date to May 26, 2024 to see them.']);
+    assert.deepEqual((await open(daysFrom(2024, 4, 26, 1))).toasts, ['1 imported entry is outside the chart. Set Start Date to May 19, 2024 to see it.']);
+    assert.deepEqual((await open(daysFrom(2024, 5, 20, 4))).toasts, []);
+    const long = await open(daysFrom(2024, 0, 1, 400), { replace: true });
+    assert.deepEqual([long.shown().filter(Boolean).length, long.shown()[0]], [279, true]);
+    assert.deepEqual(long.toasts, ['121 imported entries are outside the chart, because not all entries fit on it at once. Change Start Date to see another part.']);
+});
+
+test('recent entries off either end of the chart are asked about', async () => {
+    const ago = days => { const date = new Date(); date.setHours(12, 0, 0, 0); date.setDate(date.getDate() - days); return date; };
+    const sunday = weeks => ago(new Date().getDay() + 7 * weeks);
+    const ask = async (days, start, length = 0) => {
+        const chart = await chartOf('Daily', length, { 0: days }, { 0: start }, ['series/entryVisibility.js']);
+        chart.chartState.id = 'chart';
+        chart.drawing.engine = chart.engine;
+        const { eventBus, EVENTS } = await chart.load('eventBus.js');
+        eventBus.subscribe(EVENTS.DATA_START_DATE_CHANGED, ({ date, siloId }) => chart.silos.setSiloStartDate(chart.chartState, siloId, date), true);
+        const { offerToShowHidden } = await chart.load('series/entryVisibility.js');
+        offerToShowHidden(change => change());
+        return { ...chart, offerToShowHidden };
+    };
+    const before = await ask([sunday(1), sunday(0), ago(0)], sunday(1));
+    assert.deepEqual(before.questions.map(({ message }) => message), ['This chart has entries before its first day. Move the chart so that you can see them?']);
+    assert.equal(before.shown()[0], false);
+    before.questions[0].onYes();
+    assert.ok(before.shown().every(Boolean));
+
+    const declined = await ask([sunday(1)], sunday(1));
+    declined.questions[0].onNo();
+    declined.offerToShowHidden(change => change());
+    assert.equal(declined.questions.length, 1);
+
+    const after = await ask([ago(300), ago(0)], ago(301));
+    assert.deepEqual(after.questions.map(({ message }) => message), ['This chart has entries after its last day. Move the chart so that you can see them?']);
+    after.questions[0].onYes();
+    assert.deepEqual([after.shown(), after.toasts.length], [[false, true], 1]);
+    assert.match(after.toasts[0], /^1 entry is now hidden\. Set Start Date back to .* to see it\.$/);
+
+    assert.deepEqual((await ask([ago(200), ago(0)], sunday(8))).questions, [], 'old entries are left alone');
+    assert.deepEqual((await ask([ago(1)], sunday(4))).questions, []);
 });
 
 test('a power law leaves out the entries up to its origin', async () => {

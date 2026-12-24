@@ -9,7 +9,7 @@ import { formatDateTime } from '../util/dates.js';
 import { escapeHtml } from '../util/dom.js';
 import { lifeHashPicture } from '../util/lifehash.js';
 import { isEmbedMode } from '../embed/embedState.js';
-import { isTabAvailable } from '../navigation.js';
+import { mayEditOpenChart } from '../util/chartAccess.js';
 import { getActiveIdentity } from '../../Server/init.js';
 import { identityFor } from '../../Server/groupSync.js';
 import { contactsOf, shortKey } from '../../Server/contacts.js';
@@ -20,8 +20,11 @@ const AT_END_PX = 4;
 const ACTION = 'p-1 text-gray-500 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(any-pointer:coarse)]:opacity-100';
 const DOT = '<span class="shrink-0 w-2 h-2 rounded-full bg-amber-500" role="img" aria-label="New"></span>';
 
+/** @returns {boolean} whether the open chart has a chat for this user */
+export const mayChat = () => !isEmbedMode() && mayEditOpenChart() && !!chartState.shared;
+
 /** @param {string} text @returns {string} */
-function leftText(text) {
+export function leftText(text) {
     const left = MAX_MESSAGE_LENGTH - text.length;
     return left > SHOW_LEFT_FROM ? '' : `${left} ${left === 1 ? 'character' : 'characters'} left`;
 }
@@ -33,7 +36,21 @@ function showLeft(form) {
     form.querySelector('[type=submit]').disabled = !value.trim();
 }
 
-/** @param {import('../storage/messages.js').Message} message @param {{name: string, picture: string, mine: boolean, isNew: boolean, isEditing: boolean}} shown */
+/** @param {KeyboardEvent} event */
+function submitOnEnter(event) {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing || !event.target.matches('textarea')) return;
+    event.preventDefault();
+    event.target.form.requestSubmit();
+}
+
+/**
+ * @typedef {{name: string, picture: string, mine: boolean, isNew: boolean, isEditing: boolean}} Shown
+ * @typedef {(message: import('../storage/messages.js').Message, shown: Shown) => string} MessageHtml
+ *     Presses go by `data-act`: `edit`, `remove` and `cancel` with the message's ID as `data-value`. The form for editing has `data-edit`,
+ *     a textarea, a `data-left` element and a submit button.
+ */
+
+/** @type {MessageHtml} */
 function messageHtml({ id, text, timestamp, edited }, { name, picture, mine, isNew, isEditing }) {
     const action = (act, label, svg, hover) => `<button type="button" class="${ACTION} ${hover}" data-act="${act}" data-value="${escapeHtml(String(id))}" title="${label}" aria-label="${label} message">${svg}</button>`;
     const actions = mine && !isEditing
@@ -53,12 +70,13 @@ function messageHtml({ id, text, timestamp, edited }, { name, picture, mine, isN
         </div>${body}</div>`;
 }
 
-export function initChat() {
-    const list = document.getElementById('chat-list');
-    const form = document.getElementById('chat-form');
-    if (!list || !form || isEmbedMode()) return;
-    const pane = document.getElementById('chat-content');
-    const dot = document.getElementById('chat-new-dot');
+/**
+ * The chat of the chart in `chartState`, drawn in `list` and written in `form`. Saving and syncing are the chart's own.
+ * @param {{list: HTMLElement, form: HTMLFormElement, isOpen: () => boolean, dot?: HTMLElement|null, messageHtml?: MessageHtml, empty?: string}} where
+ *     `isOpen` tells whether the chat is in front, `dot` is shown while there are new messages it isn't
+ * @returns {{openChanged: () => void, show: () => Promise<void>}} `openChanged` after the chat came to the front or went away
+ */
+export function startChat({ list, form, isOpen: isInFront, dot = null, messageHtml: draw = messageHtml, empty = '<div class="text-sm text-gray-500">No messages yet</div>' }) {
     const box = form.querySelector('textarea');
     box.maxLength = MAX_MESSAGE_LENGTH;
 
@@ -70,7 +88,7 @@ export function initChat() {
     let knownHeight = 0;
     const marked = new Set();
 
-    const isOpen = () => pane.classList.contains('active') && isTabAvailable('chat');
+    const isOpen = () => isInFront() && mayChat();
     const isShown = () => isOpen() && !document.hidden && list.getClientRects().length > 0;
     const toEnd = () => { list.scrollTop = list.scrollHeight; };
 
@@ -86,9 +104,9 @@ export function initChat() {
         const { scrollTop } = list;
         const messages = messagesIn(chartState.notes);
         if (!messages.some(({ id }) => String(id) === editing)) editing = null;
-        list.innerHTML = messages.map(message => messageHtml(message, {
+        list.innerHTML = messages.map(message => draw(message, {
             name: nameOf(message.author), picture: pictures.get(message.author) ?? '', mine: message.author === me, isNew: marked.has(String(message.id)), isEditing: String(message.id) === editing,
-        })).join('') || '<div class="text-sm text-gray-500">No messages yet</div>';
+        })).join('') || empty;
         const edited = list.querySelector('[data-edit] textarea');
         if (edited) {
             edited.value = kept?.value ?? String(messages.find(({ id }) => String(id) === editing).text ?? '');
@@ -111,10 +129,10 @@ export function initChat() {
         me = identity?.publicKey ?? null;
         contacts = known;
         pictures = drawn;
-        const unseen = isTabAvailable('chat') ? newMessages(chartState.notes, record, me) : [];
+        const unseen = mayChat() ? newMessages(chartState.notes, record, me) : [];
         const shown = isShown();
         for (const message of unseen) marked.add(String(message.id));
-        dot.hidden = !unseen.length || shown;
+        if (dot) dot.hidden = !unseen.length || shown;
         drawList();
         if (shown && unseen.length) await changeRecord(chartHolder(id), { messagesSeen: messagesIn(chartState.notes).map(message => String(message.id)) });
     }
@@ -130,10 +148,11 @@ export function initChat() {
         drawList();
     }
 
+    for (const element of [form, list]) element.addEventListener('keydown', submitOnEnter);
     form.addEventListener('input', () => showLeft(form));
     form.addEventListener('submit', (event) => {
         event.preventDefault();
-        if (!me || !isTabAvailable('chat') || !addMessage(chartState, box.value, me)) return;
+        if (!me || !mayChat() || !addMessage(chartState, box.value, me)) return;
         box.value = '';
         showLeft(form);
         isAtEnd = true;
@@ -148,7 +167,7 @@ export function initChat() {
         if (!value.trim()) return;
         const id = editing;
         editing = null;
-        if (isTabAvailable('chat') && editMessage(chartState, id, value, me)) changed();
+        if (mayChat() && editMessage(chartState, id, value, me)) changed();
         else drawList();
     });
     delegate(list, () => ({
@@ -162,7 +181,7 @@ export function initChat() {
         cancel: () => { editing = null; drawList(); },
         remove: (id, anchor) => createConfirmToast({
             message: 'Delete this message?', yesLabel: 'Delete', noLabel: 'Cancel', primaryColor: COLORS.ERROR, anchor,
-            onYes: () => { if (isTabAvailable('chat') && deleteMessage(chartState, id, me)) changed(); },
+            onYes: () => { if (mayChat() && deleteMessage(chartState, id, me)) changed(); },
         }),
     }));
 
@@ -175,7 +194,7 @@ export function initChat() {
     }).observe(list);
 
     let wasOpen = isOpen();
-    eventBus.subscribe(EVENTS.NAV_TAB_SWITCH, () => {
+    function openChanged() {
         if (wasOpen && !isOpen()) {
             marked.clear();
             editing = null;
@@ -183,8 +202,19 @@ export function initChat() {
         if (!wasOpen && isOpen()) isAtEnd = true;
         wasOpen = isOpen();
         show();
-    }, true);
+    }
     for (const event of [EVENTS.STORAGE_CHART_LOADED, EVENTS.SYNC_GROUPS_CHANGED, EVENTS.COUNTER_SHOW]) eventBus.subscribe(event, show, true);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) show(); });
     show();
+    return { openChanged, show };
+}
+
+/** The Chat tab under Share Chart. */
+export function initChat() {
+    const list = document.getElementById('chat-list');
+    const form = document.getElementById('chat-form');
+    if (!list || !form || isEmbedMode()) return;
+    const pane = document.getElementById('chat-content');
+    const chat = startChat({ list, form, dot: document.getElementById('chat-new-dot'), isOpen: () => pane.classList.contains('active') });
+    eventBus.subscribe(EVENTS.NAV_TAB_SWITCH, chat.openChanged, true);
 }

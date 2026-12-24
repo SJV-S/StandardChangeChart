@@ -1,7 +1,7 @@
 
 import { initializeChart, setupEventListeners, syncMenuControlsFromState } from './main.js';
-import { offerToShowLatestEntry } from './series/dataEntry.js';
-import { initStorage, loadChart, flushPendingSave, takeReceived, copyChart, getChartRecord, MissingChartError } from './storage/chartStorage.js';
+import { offerToShowHiddenEntries } from './series/dataEntry.js';
+import { initStorage, loadChart, flushPendingSave, followStored, copyChart, getChartRecord, MissingChartError } from './storage/chartStorage.js';
 import { refreshUncoveredVisuals } from './storage/undoStack.js';
 import { identityFor, mayEditChart, refreshAll, refreshChart, startSyncWatch } from '../Server/syncClient.js';
 import { initServerSync, isSyncEnabled, getActiveIdentity, getUserPreferences, setUserPreference } from '../Server/init.js';
@@ -45,13 +45,14 @@ function onStorageError({ operation, error, repeated }) {
  */
 async function onChartUpdated({ chartId: updatedId, replaced }) {
     if (updatedId !== chartId) return;
-    if (replaced) await flushPendingSave();
-    if (!replaced && await takeReceived(chartId)) eventBus.emit(EVENTS.STORAGE_CHART_LOADED, { id: chartState.id, name: chartState.chartName });
-    else if (!await loadChart(chartId)) return;
-    redraw();
+    if (await followStored(chartId, replaced)) redraw();
 }
 
 async function init() {
+    if (!chartId) {
+        window.location.replace(homeUrl());
+        return;
+    }
     const isStorageOpen = await initStorage();
     await initServerSync();
     let identity = await identityFor(chartId, getActiveIdentity());
@@ -69,7 +70,7 @@ async function init() {
     eventBus.subscribe(EVENTS.CHART_RENDERED, () => {
         if (isDrawn) return;
         isDrawn = true;
-        if (mayEditChart(chartState, identity)) offerToShowLatestEntry();
+        if (mayEditChart(chartState, identity)) offerToShowHiddenEntries();
     });
     initializeChart();
     restoreAdvancedToggles();
@@ -87,7 +88,7 @@ async function init() {
     let updating = Promise.resolve();
     eventBus.subscribe(EVENTS.SYNC_CHART_UPDATED, (update) => {
         updating = updating.then(() => onChartUpdated(update)).then(() => {
-            if (update.chartId === chartId && mayEditChart(chartState, identity)) offerToShowLatestEntry();
+            if (update.chartId === chartId && mayEditChart(chartState, identity)) offerToShowHiddenEntries();
         }).catch(err => console.error('[Sync] Could not show what arrived:', err));
     }, true);
 
@@ -97,7 +98,8 @@ async function init() {
     }, true);
 
     eventBus.subscribe(EVENTS.SYNC_CHART_REMOVED, ({ chartId: removedId }) => {
-        if (removedId === chartId) window.location.href = homeUrl();
+        // `deleteChart` clears the ID first, so a chart this page removes itself doesn't match.
+        if (removedId === chartState.id) window.location.href = homeUrl();
     }, true);
 
     eventBus.subscribe(EVENTS.IDENTITY_KEYS_MIGRATED, async ({ oldUserId }) => {

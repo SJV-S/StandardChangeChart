@@ -1,4 +1,4 @@
-import { serverOrigin } from '../SCC/util/pages.js';
+import { apiOrigin } from '../SCC/util/pages.js';
 import { signText } from './crypto.js';
 import { isSyncEnabled, migrateOnServer } from './init.js';
 
@@ -23,7 +23,7 @@ export function connectIdentity(identity, callback, onConnect, onContactRequests
     disconnectIdentity(identity);
     if (!isSyncEnabled()) return;
 
-    const socket = io(serverOrigin(), {
+    const socket = io(apiOrigin(), {
         transports: ['websocket', 'polling'],
         reconnection: true,
         reconnectionAttempts: Infinity,

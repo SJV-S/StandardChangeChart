@@ -167,7 +167,7 @@ async function runtime({ realStorage = false } = {}) {
         'ui/customLegend.js': { getMarkerSVG: () => '', isSeriesShown: () => true, setSeriesShown: noop, toggleSeriesVisibility: noop },
         'ui/toaster.js': { createToast: ({ message }) => { toasts.push(message); }, createConfirmToast: noop },
         'util/dates.js': {
-            alignStartDate: (state, date) => date, serializeDate: date => date?.toISOString?.() || date, deserializeDate: date => date ? new Date(date) : null,
+            alignStartDate: (state, date) => date, dateToXPosition: () => 1, timestampDates: (state, values) => values.map(value => new Date(value * 1000)), serializeDate: date => date?.toISOString?.() || date, deserializeDate: date => date ? new Date(date) : null,
             ensureSiloStartDates: noop, ensureSiloOrigins: noop, formatDateInputValue, formatDateISO, parseLocalDate, xPositionToDate, createDate: (year, month, day) => new Date(year, month, day), utcDay: date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
         },
         '../lib/idb.js': { openDB: async () => {
@@ -191,7 +191,7 @@ async function runtime({ realStorage = false } = {}) {
         '../Server/identitySocket.js': { hasIdentitySocket: () => false },
         '../Server/syncClient.js': {
             isInitialized: () => false, isChartOwner: () => true, mayEditChart: () => true, identityHolding: async (record, identity) => identity,
-            startSyncWatch: noop, flush: async () => {}, scheduleFlush: noop, PRIVATE_PUSH_DELAY_MS: 30000
+            startSyncWatch: noop, flush: async () => {}, scheduleFlush: noop, sendMessagesSoon: noop, PRIVATE_PUSH_DELAY_MS: 30000
         },
         '../Server/sharing.js': { removeOrLeaveChart: noop, removeOrLeaveHere: noop },
         '../Server/protocol7.js': { isProtocol7Record: record => !!record && !record.kind, removeProtocol7Chart: noop },
@@ -208,7 +208,7 @@ async function runtime({ realStorage = false } = {}) {
         'util/silos.js': {
             resolveSilos: () => [], siloIdOf: id => id || 0, groupBySilo: (state, x, y) => new Map([[0, { x, y }]]),
             isDistributionMode: () => false, siloIdForX: () => 0, siloUsableRange: noop,
-            getActiveSiloId: () => 0, setSiloStartDate: noop
+            getActiveSiloId: () => 0, setSiloStartDate: noop, resolveSilo: () => ({ startX: 0, endX: 280 }), isXInSilo: () => true
         }
     }).map(([path, values]) => [new URL(path, root).href, values]));
     if (realStorage) mocks.delete(new URL('storage/chartStorage.js', root).href);

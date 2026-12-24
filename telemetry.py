@@ -78,7 +78,7 @@ _LOG_PREFIXES = (
 def log_request(response):
     """after_request handler — only logs requests to known API routes."""
     path = request.path
-    if not any(path.startswith(p) for p in _LOG_PREFIXES):
+    if request.method == 'OPTIONS' or not any(path.startswith(p) for p in _LOG_PREFIXES):
         return response
 
     try:

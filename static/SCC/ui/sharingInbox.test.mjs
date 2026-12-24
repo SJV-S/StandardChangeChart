@@ -81,3 +81,33 @@ test('a chart someone was taken off goes only once the copy they want is made', 
     await tell();
     assert.deepEqual([asked.length, await chartsOf(leo), await leo.chart(id)], [2, ['Reading \u2013 copy'], undefined]);
 });
+
+test('a kept copy is asked about as shared again only while the chart is', async () => {
+    const [ana, leo] = await Promise.all(['Ana', 'Leo'].map(name => browser(name)));
+    const id = await ana.newChart('Reading');
+    const { asked, tell } = await asking(leo, () => 'keep');
+    const kept = await ana.chart(id);
+    await ana.shareWith(id, [leo]);
+    await leo.acceptAll();
+    await leo.sync.setAside(kept, 'again', leo.identity);
+    await tell();
+    await ana.sharing.removeFromChart(id, [leo.key], ana.identity);
+    await leo.refresh();
+    await leo.sync.setAside(kept, 'again', leo.identity);
+    await tell();
+    assert.deepEqual(asked.map(({ title }) => title), ['Reading is shared with you again', 'You kept an older copy of Reading']);
+    assert.deepEqual([await chartsOf(leo), await copiesOf(leo)], [['Reading', 'Reading \u2013 copy', 'Reading \u2013 copy'], []]);
+});
+
+test('being taken off a chart is told at once', async () => {
+    const [ana, leo] = await Promise.all(['Ana', 'Leo'].map(name => browser(name)));
+    const id = await ana.newChart('Reading');
+    await ana.shareWith(id, [leo]);
+    await leo.acceptAll();
+    const { eventBus, EVENTS } = await leo.load('static/SCC/eventBus.js');
+    const told = [];
+    eventBus.subscribe(EVENTS.SYNC_GROUPS_CHANGED, async (change) => { if (change?.chartId === id) told.push((await leo.record(id)).notice?.type); }, true);
+    await ana.sharing.removeFromChart(id, [leo.key], ana.identity);
+    await leo.refresh();
+    assert.ok(told.includes('removed'), String(told));
+});

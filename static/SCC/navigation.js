@@ -14,6 +14,7 @@ import { mayEditOpenChart } from './util/chartAccess.js';
 import { takesTypedText } from './util/dom.js';
 import { homeUrl } from './util/pages.js';
 import { flushPendingSave } from './storage/chartStorage.js';
+import { mayChat } from './ui/chatPane.js';
 
 function showCounter() {
     removeAllToasts();
@@ -67,7 +68,7 @@ const TABS_WITHOUT_DISTRIBUTION = new Set(['trend', 'events', 'goals']);
  */
 function isTabAvailable(tabName) {
     if (!mayEditOpenChart()) return tabName === 'share';
-    if (tabName === 'chat') return !isEmbedMode() && !!chartState.shared;
+    if (tabName === 'chat') return mayChat();
     return !TABS_WITHOUT_DISTRIBUTION.has(tabName) || !isDistributionMode(chartState);
 }
 

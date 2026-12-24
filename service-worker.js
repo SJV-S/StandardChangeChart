@@ -1,6 +1,6 @@
 const DEVELOPER_MODE = true;
 
-const SW_VERSION = '0.14.13';
+const SW_VERSION = '0.14.17';
 const CACHE_NAME = `scc-cache-v${SW_VERSION}`;
 
 const PRECACHE_PAGES = [
@@ -107,6 +107,7 @@ const PRECACHE_STATIC = [
     '/static/SCC/ui/advancedVisibility.js',
     '/static/SCC/ui/aimLineEditor.js',
     '/static/SCC/ui/rangeSection.js',
+    '/static/SCC/ui/aboutModal.js',
     '/static/SCC/ui/botIdentityQr.js',
     '/static/SCC/ui/celLineEditor.js',
     '/static/SCC/ui/celSettingsModal.js',
@@ -137,6 +138,7 @@ const PRECACHE_STATIC = [
     '/static/SCC/ui/panSlider.js',
     '/static/SCC/ui/phaseLineEditor.js',
     '/static/SCC/ui/phoneScreens.js',
+    '/static/SCC/ui/pictureZoom.js',
     '/static/SCC/ui/qrCode.js',
     '/static/SCC/ui/qrScanner.js',
     '/static/SCC/ui/resetSettings.js',
@@ -233,7 +235,7 @@ function shellFor(url) {
 }
 
 async function assertServerRunsThisVersion() {
-    const response = await fetch('/api/health', { cache: 'no-store' });
+    const response = await fetch('/version.json', { cache: 'no-store' });
     const { v } = await response.json();
     if (v !== SW_VERSION) {
         throw new Error(`Server runs v${v}, not v${SW_VERSION}`);

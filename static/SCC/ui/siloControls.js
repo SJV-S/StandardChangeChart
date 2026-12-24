@@ -20,18 +20,22 @@ import {
 const HIDDEN_ENTRIES_TOAST_MS = 8000;
 let hiddenEntriesToast = null;
 
+/** @param {string|0} message in place of the one before, or none */
+function tellAboutHidden(message) {
+    hiddenEntriesToast?.remove();
+    hiddenEntriesToast = message ? createToast({ message, duration: HIDDEN_ENTRIES_TOAST_MS }) : null;
+}
+
 /**
  * @param {Array<number|null>} previousPositions from `entryPositions`
  * @param {string} way
  * @returns {number} how many entries are hidden now that weren't
  */
 function tellHowToShowAgain(previousPositions, way) {
-    hiddenEntriesToast?.remove();
     const positions = entryPositions(chartState);
     const count = previousPositions.filter((x, i) => x !== null && positions[i] === null).length;
-    if (!count) return 0;
     const [entries, them] = count === 1 ? ['1 entry is', 'it'] : [`${count} entries are`, 'them'];
-    hiddenEntriesToast = createToast({ message: `${entries} now hidden. ${way} to see ${them}.`, duration: HIDDEN_ENTRIES_TOAST_MS });
+    tellAboutHidden(count && `${entries} now hidden. ${way} to see ${them}.`);
     return count;
 }
 
@@ -343,4 +347,4 @@ function wireSiloControls() {
     }, true);
 }
 
-export { tellHowToShowAgain, renderSiloControls, renameSilo, chooseSilo, adoptSilo, setAllocation, setSiloMode, siloLength };
+export { tellAboutHidden, tellHowToShowAgain, renderSiloControls, renameSilo, chooseSilo, adoptSilo, setAllocation, setSiloMode, siloLength };

@@ -93,7 +93,7 @@ class Changed:
     """Who hears about a push: the readers of each group it changed, worked out after its last item and before anyone's access changes."""
 
     def __init__(self):
-        self.people, self.pending = {}, set()
+        self.people, self.pending, self.urgent = {}, set(), set()
 
     def note(self, group_id, *people):
         self.pending.add(group_id)
@@ -384,6 +384,8 @@ def may_write(group, via):
 
 
 def push_pieces(item, changed):
+    urgent = item.get('urgent', False)
+    require(isinstance(urgent, bool), 'malformed')
     head, data, _ = read_sealed(item['entry'], g.user_key, config.MAX_CHART_SIZE_BYTES)
     group = locked(head.get('group'))
     if not group:
@@ -404,6 +406,8 @@ def push_pieces(item, changed):
                               sig=item['entry']['sig'], size=size))
     g.bytes_uploaded = getattr(g, 'bytes_uploaded', 0) + len(data)
     changed.note(group.group_id)
+    if urgent:
+        changed.urgent.add(group.group_id)
     return {'status': 'ok', 'id': group.last_entry}
 
 
@@ -528,7 +532,7 @@ def summary(group):
     return {'group': group.group_id, 'gv': group.gv, 'last': group.last_entry, 'answers': group.answers}
 
 
-def announce(changed):
+def announce(changed, urgent=frozenset()):
     """One event per recipient, for every group a push changed, and one for contact requests."""
     for npub in changed.pop(CONTACT_REQUESTS, ()):
         socketio.emit('contact_requests_updated', {}, room=f'identity:{user_id_of(npub)}')
@@ -536,7 +540,8 @@ def announce(changed):
     for group_id, readers in changed.items():
         update = summary(db.session.get(Group, group_id))
         for npub in readers:
-            news.setdefault(npub, []).append(update)
+            is_urgent = group_id in urgent and npub != g.user_key
+            news.setdefault(npub, []).append({**update, 'urgent': True} if is_urgent else update)
     for npub, updates in news.items():
         socketio.emit('groups_updated', {'groups': updates}, room=f'identity:{user_id_of(npub)}')
 
@@ -570,7 +575,7 @@ def push():
     answer = answered(results=results)
     changed.settle()
     db.session.commit()
-    announce(changed.people)
+    announce(changed.people, changed.urgent)
     return answer
 
 

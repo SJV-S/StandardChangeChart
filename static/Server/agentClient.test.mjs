@@ -106,6 +106,29 @@ test('an agent takes a chart shared with it, edits it, and loses it when it is t
     assert.equal(await hermes.do('list'), 'no charts');
 });
 
+test('a message an agent writes is announced as urgent, its other notes and edits are not', async () => {
+    const [ana, hermes] = [await browser('Ana'), await agent('Hermes')];
+    const id = await appChart(ana, 'Reading');
+    await ana.shareWith(id, [hermes], 'edit');
+    await hermes.do('accept', 'Reading');
+    const urgentAfter = async (change) => {
+        await hermes.do('pull', 'Reading', '--out', hermes.file('reading.json'));
+        const file = JSON.parse(await readFile(hermes.file('reading.json'), 'utf8'));
+        change(file);
+        await writeFile(hermes.file('reading.json'), JSON.stringify(file));
+        const heard = [];
+        server.listeners.set(`identity:${ana.identity.userId}`, [(event, data) => event === 'groups_updated' && heard.push(...data.groups)]);
+        await hermes.do('push', hermes.file('reading.json'));
+        return heard.map(group => !!group.urgent);
+    };
+    const note = author => ({ id: Date.now() * 1000, text: 'Checked', author, timestamp: Math.floor(Date.now() / 1000) });
+    assert.deepEqual(await urgentAfter((chart) => { chart.credits[0] = 'SOURCE: example.org'; }), [false]);
+    assert.deepEqual(await urgentAfter((chart) => { chart.notes.push(note('agent:hermes')); }), [false]);
+    assert.deepEqual(await urgentAfter((chart) => { chart.notes.push(note(hermes.key)); }), [true]);
+    await ana.refresh();
+    assert.equal((await ana.chart(id)).notes.length, 2);
+});
+
 test('a link brings the chart once its owner approves', async () => {
     const [ana, hermes] = [await browser('Ana'), await agent('Hermes')];
     const id = await appChart(ana, 'Reading');

@@ -9,7 +9,7 @@ import { escapeHtml } from '../util/dom.js';
 import { parseTypedNumber } from '../util/format.js';
 import { createToast } from '../ui/toaster.js';
 import { getEngine } from '../engine/liveChart.js';
-import { offerToShowEntry, offerToShowLatest } from './entryVisibility.js';
+import { offerToShowEntry, offerToShowHidden } from './entryVisibility.js';
 import {
     getActiveSiloId, setActiveSiloId, setSiloStartDate, resolveSilo, siloIdForX,
     siloUsableRange, hasAnySiloStartDate
@@ -295,8 +295,8 @@ function keepEntryDate(change) {
     }
 }
 
-function offerToShowLatestEntry() {
-    offerToShowLatest(keepEntryDate);
+function offerToShowHiddenEntries() {
+    offerToShowHidden(keepEntryDate);
 }
 
 /**
@@ -486,6 +486,6 @@ export {
     setEntryDateInActiveSilo,
     getEntryDate,
     updateTimingVisibility,
-    offerToShowLatestEntry,
+    offerToShowHiddenEntries,
     init
 };

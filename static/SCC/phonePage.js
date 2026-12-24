@@ -1,16 +1,20 @@
-import { initStorage, listCharts, chartFromRecord } from './storage/chartStorage.js';
+import { initStorage, listCharts, chartFromRecord, flushPendingSave, followStored, loadChart } from './storage/chartStorage.js';
 import { getCountSeriesIds, getSeriesName } from './series/countSeries.js';
 import { addEntry, entriesOf, newestFirst, putEntryBack, removeEntry } from './series/storedEntries.js';
 import { isFromProtocol7 } from './storage/pieces.js';
+import { renderChartSvg } from './engine/snapshot.js';
 import { loadThumbnails } from './ui/chartThumbnails.js';
 import { delegate } from './ui/dialog.js';
-import { entryRows, screenHtml, topBar } from './ui/phoneScreens.js';
+import { chatMessageHtml, entryRows, NO_MESSAGES, screenHtml, topBar } from './ui/phoneScreens.js';
+import { startChat } from './ui/chatPane.js';
+import { startPictureZoom } from './ui/pictureZoom.js';
+import { chartState } from './chartState.js';
 import { qrSvg } from './ui/qrCode.js';
 import { startScanner } from './ui/qrScanner.js';
 import { confirmDeleteContact } from './ui/sharingConfirms.js';
 import { createToast } from './ui/toaster.js';
 import { checkNumber, contactCode, readCode } from './util/codes.js';
-import { dateToTimestamp, formatDateISO, timestampToDate } from './util/dates.js';
+import { dateToTimestamp, formatDateISO, isOnChart, timestampToDate } from './util/dates.js';
 import { dateName, entryDateName, entryMomentName, isSameUnit, stepDate } from './util/entryDates.js';
 import { formatTypedNumber, parseTypedNumber } from './util/format.js';
 import { lifeHashPicture } from './util/lifehash.js';
@@ -41,9 +45,14 @@ const OTHER_CODE = { contact: 'This isn\'t a contact code.', device: 'This isn\'
 const ERROR_BORDER = '#dc2626';
 const GROUPED_BY_SPACES = /^[0-9]{1,3}(?:[ \u00a0\u2009\u202f'\u2019][0-9]{3})+(?![0-9 ])/;
 const SHOWN_TEXT_LENGTH = 40;
+const INFO_MS = 4000;
+const LONG_INFO_MS = 10000;
 
 const root = document.getElementById('phone');
 const installRow = document.getElementById('phone-install');
+const chatBox = document.getElementById('phone-chat');
+let chat = null;
+let picture = null;
 
 /** `sub` is the screen opened over `tab`, with what it needs. The back button closes it. */
 const state = {
@@ -64,6 +73,11 @@ function draw() {
     root.innerHTML = drawn;
     installRow.hidden = state.needsHomeScreen;
     root.querySelector('[data-home-screen]')?.append(installRow);
+    placeChat(name === 'chat');
+    root.classList.toggle('max-w-md', name !== 'look');
+    root.classList.toggle('px-[env(safe-area-inset-left)]', name === 'look');
+    picture = name === 'look' ? startPictureZoom(root.querySelector('[data-picture]'), root.querySelector('[data-picture] img')) : null;
+    if (picture) showPicture();
     const list = root.querySelector('[data-scroll]');
     if (list) list.scrollTop = scrolls.get(name) ?? 0;
     const search = root.querySelector('[data-search]');
@@ -73,16 +87,75 @@ function draw() {
     if (name === 'scan') openCamera();
 }
 
+/** The chat stays one element with the same chat code as the computer's; only where it is shown changes. @param {boolean} isOpen */
+function placeChat(isOpen) {
+    const wasOpen = !chatBox.classList.contains('hidden');
+    chatBox.classList.toggle('hidden', !isOpen);
+    if (isOpen) root.querySelector('[data-chat]').append(chatBox);
+    else document.body.append(chatBox);
+    if (isOpen === wasOpen) return;
+    chat?.openChanged();
+    if (!isOpen) flushPendingSave().then(showNewsSoon, err => console.error('[Phone] Could not save the chat:', err));
+}
+
+/** Open the chat or the picture of the chart whose screen is open, loaded as on the computer. @param {'chat'|'look'} name */
+async function openLoaded(name) {
+    const form = state.sub;
+    const chart = await loadChart(form.chartId);
+    if (state.sub !== form) return;
+    if (!chart) {
+        say('This chart is gone.', 'refusal');
+        return;
+    }
+    keepTyped(form);
+    openSub({ screen: name, chartId: form.chartId, name: form.name, parent: form }, { over: true });
+}
+
+/** @param {object} form whose screen is about to be covered */
+function keepTyped(form) {
+    form.typed = Object.fromEntries(fields('[data-count]').map(input => [input.dataset.count, input.value]));
+    for (const input of fields('[data-time]')) form[input.dataset.time] = input.value;
+}
+
+/** Draw the chart in `chartState` as a picture. */
+async function showPicture() {
+    const shown = picture;
+    try {
+        await document.fonts.ready;
+        if (picture !== shown) return;
+        await shown.show(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(renderChartSvg(chartState, { whole: true, toLatest: true }))}`);
+    } catch (err) {
+        console.error('[Phone] Could not draw the chart:', err);
+        if (picture === shown) say('This chart can\'t be shown.', 'error');
+    }
+}
+
+/** @param {string} chartId @returns {boolean} whether its chat or its picture is open */
+const showsLoaded = chartId => ['chat', 'look'].includes(screen()) && state.sub.chartId === chartId;
+
+/** @param {{chartId: string, replaced?: boolean}} update */
+async function followChart({ chartId, replaced }) {
+    if (!showsLoaded(chartId) || chartState.id !== chartId) return;
+    const isHere = await followStored(chartId, replaced);
+    if (!showsLoaded(chartId)) return;
+    if (isHere) {
+        if (picture) await showPicture();
+        return;
+    }
+    say('This chart is gone.', 'refusal');
+    closeSub();
+}
+
 function keepScroll() {
     const list = root.querySelector('[data-scroll]');
     if (list) scrolls.set(screen(), list.scrollTop);
 }
 
-/** @param {object} sub */
-function openSub(sub) {
+/** @param {object} sub @param {{over?: boolean}} [options] `over` opens it over the one open now, which Back goes back to */
+function openSub(sub, { over = false } = {}) {
     keepScroll();
     closeCamera();
-    if (state.sub) history.replaceState({ sub: true }, '');
+    if (state.sub && !over) history.replaceState({ sub: true }, '');
     else history.pushState({ sub: true }, '');
     scrolls.delete(sub.screen);
     state.sub = sub;
@@ -91,14 +164,14 @@ function openSub(sub) {
 
 function leaveSub() {
     closeCamera();
-    state.sub = null;
+    state.sub = state.sub?.parent ?? null;
     draw();
 }
 
 const closeSub = () => { if (state.sub) history.back(); };
 
 /** @param {string} message @param {'refusal'|'error'|'info'} type @param {HTMLElement} [anchor] */
-const say = (message, type, anchor = root.querySelector('[data-top-bar]')) => createToast({ message, type, anchor, position: 'top-left', ...(type === 'info' ? { duration: 4000 } : {}) });
+const say = (message, type, anchor = root.querySelector('[data-top-bar]'), duration = INFO_MS) => createToast({ message, type, anchor, position: 'top-left', ...(type === 'info' ? { duration } : {}) });
 
 /** @param {object} identity the one in use */
 async function loadAccounts(identity) {
@@ -118,7 +191,7 @@ async function loadCharts(identity) {
         id: chart.id, name: chart.chartName || 'Unnamed', searchText: [chart.chartName, ...chart.tags].join(' ').toLowerCase(),
         lastEntry: chart.lastEntry ? entryDateName(chart, chart.lastEntry, now) : 'No entries yet',
         isCurrent: !!chart.lastEntry && isSameUnit(chart, new Date(chart.lastEntry * 1000), now),
-        note: chart.stopped ? 'Not syncing' : chart.owned ? '' : chart.throughTeam || chart.ownerName,
+        note: chart.stopped ? 'Not syncing' : chart.owned ? '' : chart.throughTeam || chart.ownerName, newMessages: chart.newMessages,
     }));
 }
 
@@ -148,6 +221,8 @@ async function showNews() {
     if (name === 'enter') {
         if (!await loadEntries(state.sub)) return;
         drawEntries();
+        const dot = root.querySelector('[data-chat-dot]');
+        if (dot) dot.hidden = !(state.charts.find(chart => chart.id === state.sub.chartId)?.newMessages > 0);
     }
     if (!['charts', 'contacts', 'accounts'].includes(name) || root.querySelector('input:focus')) {
         drawTopBar();
@@ -275,7 +350,7 @@ async function openChart(chartId) {
         const silos = Array.from({ length: getSiloCount(chart) }, (_, id) => ({ id, name: siloDisplayName(chart, id) }));
         const today = new Date();
         openSub({
-            screen: 'enter', chartId, name: chart.chartName || 'Unnamed', dated: { chartType: chart.chartType, binDay: chart.binDay },
+            screen: 'enter', chartId, name: chart.chartName || 'Unnamed', shared: !!chart.shared, dated: { chartType: chart.chartType, binDay: chart.binDay },
             counts: getCountSeriesIds(chart).map(id => ({ id, name: getSeriesName(chart, id) })), typed: {}, timed: !!chart.minuteChart,
             ...timeParts(chart.minuteChart ? entries[0]?.timing : null), silos, siloId: silos[entries[0]?.siloId]?.id ?? 0,
             removed: new Map(), newKey: null, limit: ROWS_AT_FIRST, ...dateParts(chart, today), ...rowsOf(chart, entries, { limit: ROWS_AT_FIRST }),
@@ -310,17 +385,18 @@ function rowsOf(chart, entries, { limit, removed = new Map(), newKey = null }) {
     };
 }
 
-/** @param {object} form @returns {Promise<boolean>} false when the chart is gone or no longer open */
+/** @param {object} form @returns {Promise<object|null>} the chart, or null when the chart is gone or no longer open */
 async function loadEntries(form) {
     const { content } = await readHeld(chartHolder(form.chartId));
-    if (state.sub !== form) return false;
+    if (state.sub !== form) return null;
     if (!content) {
         say('This chart is gone.', 'refusal');
         closeSub();
-        return false;
+        return null;
     }
-    Object.assign(form, rowsOf(await chartFromRecord(content), entriesOf(content), form));
-    return true;
+    const chart = await chartFromRecord(content);
+    Object.assign(form, rowsOf(chart, entriesOf(content), form));
+    return chart;
 }
 
 function drawEntries() {
@@ -376,7 +452,8 @@ async function save() {
     }
 
     document.activeElement?.blur();
-    const added = await addEntry(form.chartId, { time: entryTime(form), siloId: form.siloId, timing, counts });
+    const entry = { time: entryTime(form), siloId: form.siloId, timing, counts };
+    const added = await addEntry(form.chartId, entry);
     if (added) send(added.record, identity);
     Object.assign(form, { typed: {}, newKey: added?.key });
     for (const input of countInputs) input.value = '';
@@ -384,10 +461,14 @@ async function save() {
     // The chart is now the first in the list.
     scrolls.delete('charts');
     await loadCharts(identity);
-    if (!await loadEntries(form)) return;
+    const chart = await loadEntries(form);
+    if (!chart) return;
     drawEntries();
     showDate(form.day);
     root.querySelector('[data-scroll]').scrollTop = 0;
+    if (added && !isOnChart(chart, entry.time, entry.siloId)) {
+        say('Saved, but this date is outside the chart, so it isn\'t shown there. To see it, change Start Date on a computer.', 'info', undefined, LONG_INFO_MS);
+    }
 }
 
 /** @param {string} key @param {(form: object) => Promise<{record: object}|null>} change */
@@ -590,6 +671,8 @@ const ACTS = {
         state.sub.limit += ROWS_MORE;
         if (await loadEntries(state.sub)) drawEntries();
     },
+    chat: (_, button) => once(button, () => openLoaded('chat')),
+    look: (_, button) => once(button, () => openLoaded('look')),
     accounts() {
         if (screen() === 'accounts') closeSub();
         else openSub({ screen: 'accounts' });
@@ -697,6 +780,13 @@ function listen() {
         if (event.key === 'Enter' && event.target.matches('[data-count], [data-time]')) root.querySelector('[data-act="save"]').click();
     });
     window.addEventListener('popstate', leaveSub);
+    let following = Promise.resolve();
+    eventBus.subscribe(EVENTS.SYNC_CHART_UPDATED, (update) => {
+        following = following.then(() => followChart(update)).catch(err => console.error('[Phone] Could not show what arrived in the chart:', err));
+    }, true);
+    eventBus.subscribe(EVENTS.SYNC_CHART_REMOVED, ({ chartId }) => { if (showsLoaded(chartId)) closeSub(); }, true);
+    // The chat's own presses, which the screen's would take for others of the same name.
+    chatBox.addEventListener('click', event => event.stopPropagation());
     for (const event of [EVENTS.SYNC_CHART_UPDATED, EVENTS.SYNC_CHART_REMOVED, EVENTS.SYNC_GROUPS_CHANGED, EVENTS.IDENTITY_RENAMED]) eventBus.subscribe(event, showNewsSoon);
     eventBus.subscribe(EVENTS.SYNC_SERVER_RECONNECTED, () => { if (state.account) syncAll(); });
     document.addEventListener('visibilitychange', () => {
@@ -727,6 +817,10 @@ async function start() {
     const code = codeFromAddress();
     await initStorage();
     await initServerSync();
+    chat = startChat({
+        list: document.getElementById('phone-chat-list'), form: document.getElementById('phone-chat-form'),
+        isOpen: () => screen() === 'chat', messageHtml: chatMessageHtml, empty: NO_MESSAGES,
+    });
     const isNew = await hasNoAccountYet();
     if (!isNew) await loadAll(getActiveIdentity());
     draw();

@@ -1,0 +1,40 @@
+{% from "SCC/modalClose.html" import modal_close %}
+{% macro about_link(label, url='', id='', note='') -%}
+<li><a {% if id %}id="{{ id }}" {% endif %}{% if url %}href="{{ url }}" {% endif %}target="_blank" rel="noopener" class="inline-flex items-center gap-2 text-brand underline hover:text-brand-hover">{{ label }}<svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg></a>{% if note %} <span class="text-gray-500">{{ note }}</span>{% endif %}</li>
+{%- endmacro %}
+<!-- About Modal -->
+<div id="about-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
+    <div role="dialog" aria-modal="true" aria-labelledby="about-modal-title" class="modal-shell max-w-md mx-4">
+        <div class="modal-header">
+            <h3 id="about-modal-title" class="modal-title">About</h3>
+            {{ modal_close('about-close-btn') }}
+        </div>
+        <div class="flex items-center gap-3 mb-4">
+            <img src="{{ url_for('static', filename='SCC/icons/celeration.svg') }}" alt="" class="w-10 h-10 shrink-0">
+            <div>
+                <p class="text-base font-semibold text-gray-700">{{ app_name }}</p>
+                <p class="text-sm text-gray-500">Version {{ app_version }}</p>
+            </div>
+        </div>
+        <p class="mb-4 leading-relaxed">A visual standard for counts over time.</p>
+        <div class="py-4 border-t border-gray-200">
+            <p class="mb-2 font-semibold text-gray-700">Learn more</p>
+            <ul class="space-y-2">
+                {{ about_link("Carl Binder's introduction to the chart", 'https://www.youtube.com/watch?v=PjwWZP726Ko') }}
+                {{ about_link('Behavioral fluency', 'https://www.fluency.org/') }}
+                {{ about_link('measurementcounts.com', 'https://measurementcounts.com', note='(under construction)') }}
+            </ul>
+        </div>
+        <div class="py-4 border-t border-gray-200">
+            <p class="mb-2 font-semibold text-gray-700">This app</p>
+            <ul class="space-y-2">
+                {{ about_link('Source code', source_url) }}
+                {{ about_link('Licence (AGPL)', source_url ~ '/blob/HEAD/LICENSE') }}
+            </ul>
+        </div>
+        <div class="pt-4 border-t border-gray-200">
+            <p class="mb-1">Made by Johan Viklund: <a href="https://www.linkedin.com/in/jsv01/" target="_blank" rel="noopener" class="text-brand underline">LinkedIn</a>, <a href="https://www.youtube.com/@sudorandom7619" target="_blank" rel="noopener" class="text-brand underline">YouTube</a></p>
+            <p class="text-xs text-gray-500">Copyright &copy; 2026 Johan Viklund. Provided without any warranty.</p>
+        </div>
+    </div>
+</div>
