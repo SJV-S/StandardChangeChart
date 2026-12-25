@@ -25,6 +25,13 @@ The chart comes from Precision Teaching, where it is used to follow learning. Ca
 - Enter data from your phone
 - Works offline
 
+## Tutorials
+
+- **[Tutorial series](https://www.youtube.com/playlist?list=PLLM7Ow0BGprM)**: learn the app one part at a time, in 24 videos of a few minutes each
+- **[Short how-to clips](https://www.youtube.com/playlist?list=PLD_LGUMv-150)**: 106 very short videos that each show how to do one thing
+
+Both are also under **Help** in the app.
+
 ## Your data
 
 Charts are stored in your own browser. Nothing is sent to the server until you turn on **Use our server**, which syncing and sharing need. Synced and shared charts are encrypted from end to end: the server stores what it can't read. The exception is charts that you publish, in a public gallery or by a public link.
